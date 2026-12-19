@@ -1,0 +1,125 @@
+'use strict';
+const shareURL=new URL('./',location.href).href;
+function sharingCode(){
+  const qr=qrcode(0,'Q');qr.addData(shareURL,'Byte');qr.make();
+  const size=qr.getModuleCount(),margin=6,scale=20,canvas=document.createElement('canvas');
+  canvas.width=canvas.height=(size+2*margin)*scale;
+  const g=canvas.getContext('2d');
+  g.fillStyle='#fff';g.fillRect(0,0,canvas.width,canvas.height);
+  g.fillStyle='#000';
+  for(let y=0;y<size;y++)for(let x=0;x<size;x++)if(qr.isDark(y,x))g.fillRect((x+margin)*scale,(y+margin)*scale,scale,scale);
+  return canvas.toDataURL('image/png');
+}
+function manage(){
+  const menu=(a,img,title,sub)=>btn(a,`<span class="badge mint">${ico(img,20)}</span><span class="grow"><b>${title}</b><small>${sub}</small></span>${ico('ChevronRight',18)}`,'menu-row');
+  return `<div class="profile"><section class="box"><h2>${biz?E(shopName||'商家账本'):'个人账本'}</h2>
+    ${menu('profile','UserRound',E(person),biz?'默认经手人 · 编辑店铺信息':'默认记账人员 · 编辑个人信息')}
+    <div class="note">${ico('HardDrive',19)}<span>${bookName()}共 ${rows.length} 笔账单、${rows.filter(r=>r.photo).length} 张图片。账单只存在当前浏览器，清理数据或换手机前请先备份。</span></div>
+    </section><section class="box"><h2>数据管理</h2>
+    ${menu('backup','Download','备份账本','导出全部账单和图片为 JSON 文件')}
+    ${menu('restore','Upload','导入备份','合并账单，保留本机已有的同编号记录')}
+    ${menu('csv','FileSpreadsheet','导出表格','用 Excel 或 WPS 打开全部账单，不含图片')}
+    </section>
+    <section class="box">${menu('share-app','Share2','分享轻记账本','分享二维码或网址，朋友独立记账')}${menu('help','CircleHelp','使用帮助','记账、图片识别和数据保存')}</section>
+    <p class="footnote">轻记账本 · 1.3</p></div>`;
+}
+function download(body,name,type){
+  const url=URL.createObjectURL(new Blob([body],{type}));
+  const a=document.createElement('a');a.href=url;a.download=name;
+  document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),90000);
+  toast('已请求下载，请到浏览器下载记录中查看');
+}
+async function manageAction(a){
+  switch(a){
+    case 'share-app':
+      if(!/^https?:/.test(shareURL)){toast('请在已发布的网站上分享');break}
+      const imageURL=sharingCode();
+      modal('分享轻记账本',`<div class="stack share-card">
+        <img src="${imageURL}" alt="轻记账本公开访问二维码">
+        <p class="hint">请用手机浏览器扫码打开。朋友在自己的设备上记账，分享时不会带上你的账单和照片。</p>
+        <textarea id="share-url" aria-label="分享链接" rows="3" readonly>${E(shareURL)}</textarea>
+        <div class="pair">${btn('copy-url',ico('BookMarked',17)+'复制链接','soft')}<a class="soft" download="轻记账本-分享码.png" href="${imageURL}">${ico('Download',17)}保存二维码</a></div>
+        ${navigator.share?btn('send-url',ico('Share2',18)+'系统分享','primary wide'):''}
+        </div>`);break;
+    case 'copy-url':
+      try{await navigator.clipboard.writeText(shareURL);toast('链接已复制')}
+      catch(_){const field=$('#share-url');field.focus();field.select();field.setSelectionRange(0,field.value.length);toast('请长按选中的链接复制')}
+      break;
+    case 'send-url':
+      try{await navigator.share({title:'轻记账本',url:shareURL})}
+      catch(e){if(e.name!=='AbortError')toast('请复制链接或长按二维码分享')}
+      break;
+    case 'profile':
+      modal(biz?'店铺信息':'个人信息',`<form class="stack" id="profile">${biz?`<label>店铺名称<input id="shop-name" maxlength="32" value="${E(shopName)}" placeholder="选填"></label>`:''}<label>${biz?'默认经手人':'默认姓名或称呼'}<input id="name" maxlength="32" required value="${E(person)}"></label><label ${biz?'hidden':''}>联系方式<input id="mobile" inputmode="tel" maxlength="48" value="${E(profilePhone)}" placeholder="选填"></label><p class="hint">填写新账单时自动带入，可逐笔修改。历史账单保持原样。</p><button class="primary">保存信息</button></form>`);
+      $('#profile').onsubmit=async e=>{
+        e.preventDefault();
+        const value={store:biz?$('#shop-name').value.trim():'',name:$('#name').value.trim(),phone:$('#mobile').value.trim()};
+        if(!value.name){toast('请填写姓名或称呼');return}
+        try{
+          await Books.set('profile',value);person=value.name;profilePhone=value.phone;shopName=value.store;hideSheet();render();toast(biz?'已保存店铺信息':'已保存个人信息');
+        }catch(err){fail(err)}
+      };break;
+    case 'csv':case 'backup':{
+      if(!rows.length){toast('还没有可导出的账单');return}
+      const json=a==='backup';
+      if(!confirm('导出文件包含个人信息'+(json?'和账单图片':'')+'，请妥善保管。继续导出吗？'))return;
+      pending=true;toast('正在准备文件…');
+      try{download(json?await Books.backup(rows):L.csv(rows),'轻记-'+bookName()+'-'+today()+(json?'.json':'.csv'),json?'application/json':'text/csv;charset=utf-8')}finally{pending=false}
+      break;
+    }
+    case 'restore':$('#restore').click();break;
+    case 'help':
+      modal('使用帮助',`<article><h3>切换账本</h3><p>顶部可切换个人与商家账本。两个账本分开存储、统计和备份。商家净收支按当月实际收入减去支出计算。</p><h3>快速录入</h3><p>点首页分类，输入金额后保存。点“记一笔”可切换收入或支出。点击已有账单可以编辑或删除。</p>
+      <h3>拍照或上传</h3><p>点“扫描”，拍一张小票或导入一张付款截图。拍摄时让票据尽量占满画面。识别完成后请核实金额、日期和商家。识别失败仍能手动填写并保留图片。</p>
+      <h3>找到账单</h3><p>点首页放大镜可以跨月搜索。用空格分开多个关键词，还能指定起止日期。点日历查看某一天的账单。</p>
+      <h3>换机和备份</h3><p>请用固定的浏览器打开同一地址，避免使用无痕模式。账单和压缩后的图片保存在当前浏览器，不会自动同步。换手机前下载 JSON 备份，到另一台设备导入。CSV 表格只用于查看。</p>
+      <h3>添加到桌面</h3><p>在线版可在系统浏览器菜单中查找“添加到桌面”或“安装应用”。个别浏览器不提供该入口，可直接收藏链接。</p></article>`);break;
+  }
+}
+$('#restore').onchange=async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  let entries;
+  try{entries=Books.unpack(await f.text())}catch(err){toast(err.message==='wrong-book'?'该备份属于另一个账本，请先切换到'+(biz?'个人':'商家')+'账本':'无法读取备份，请选择轻记账本导出的 JSON 文件',4000);return}
+  if(!confirm('备份中有 '+entries.length+' 笔账单，导入时会跳过同编号账单。确认导入吗？'))return;
+  pending=true;
+  try{
+    const added=await Books.merge(entries);await reload();
+    if(added)month=rows[0].when.slice(0,7);
+    clearFilters();go('home');toast('已导入 '+added+' 笔，跳过 '+(entries.length-added)+' 笔');
+  }catch(err){fail(err)}finally{pending=false}
+};
+async function switchBook(key){
+  pending=true;ready=false;
+  biz=key==='shop';book=biz?'shop':'personal';Books=databases[book];L.setMode(biz);
+  month=current();clearFilters();page='home';person=biz?'店主':'本人';profilePhone='';mask=false;shopName='';
+  rows=[];statKind=biz?'in':'out';statGroup='cat';
+  try{localStorage.setItem('qingji.mode',book)}catch(_){}
+  $('#notice').hidden=true;
+  try{await boot();window.scrollTo(0,0)}finally{pending=false}
+}
+async function boot(){
+  try{
+    const [pref,hidden]=await Promise.all([Books.get('profile'),Books.get('mask'),reload()]);
+    if(pref){person=pref.name;profilePhone=pref.phone;shopName=pref.store||''}
+    mask=!!hidden;ready=true;
+  }catch(e){
+    $('#notice').hidden=false;$('#notice').textContent='当前浏览器不允许本地保存。请用系统浏览器的普通模式打开，或改用在线版，再开始记账。';
+  }
+  render();
+}
+document.addEventListener('visibilitychange',async()=>{
+  if(document.hidden||!ready||pending||!$('#layer').hidden)return;
+  try{
+    await reload();
+    if(!$('#layer').hidden)return;
+    if(page==='search')refreshSearch();else render();
+  }catch(e){fail(e)}
+});
+if('serviceWorker'in navigator&&location.protocol==='https:'&&!document.getElementById('local-engine')){
+  navigator.serviceWorker.register('./sw.js').catch(()=>{});
+}
+let initialBook='personal';try{initialBook=localStorage.getItem('qingji.mode')||initialBook}catch(_){}
+const requestedBook=new URLSearchParams(location.search).get('book');
+if(['personal','shop'].includes(requestedBook))initialBook=requestedBook;
+switchBook(initialBook);
+
