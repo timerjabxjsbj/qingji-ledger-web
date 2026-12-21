@@ -42,6 +42,38 @@ function sharingCode(){
   for(let y=0;y<size;y++)for(let x=0;x<size;x++)if(qr.isDark(y,x))g.fillRect((x+margin)*scale,(y+margin)*scale,scale,scale);
   return canvas.toDataURL('image/png');
 }
+const autoModes={off:'未开启',daily:'每天首次改账后',each:'每次改账后'};
+const autoKey=()=>'qingji.auto.'+book;
+function backupPlan(){
+  try{
+    const plan=JSON.parse(localStorage.getItem(autoKey()));
+    if(['daily','each'].includes(plan?.mode))return plan;
+  }catch(_){}
+  return {mode:'off'};
+}
+async function autoBackup(force=false){
+  const plan=backupPlan();
+  if(plan.mode==='off'||!rows.length||(!force&&plan.mode==='daily'&&plan.day===today()))return;
+  try{
+    const stamp=now().slice(0,16).replace('T',' ');
+    const file='轻记-'+bookName()+'-自动-'+stamp.replace(':','')+'-'+Date.now()+'.json';
+    const data=await Books.backup(rows);
+    if(backupPlan().mode!==plan.mode)return;
+    download(data,file,'application/json');
+    localStorage.setItem(autoKey(),JSON.stringify({mode:plan.mode,day:force?'':today(),stamp}));
+    toast('已请求下载备份，请在下载记录确认',4200);
+  }catch(_){toast('自动备份未完成，请到「我的」手动备份',5000)}
+}
+function backupSettings(){
+  const plan=backupPlan();
+  modal('自动备份',`<div class="stack">
+    <h3>${bookName()} · ${autoModes[plan.mode]}</h3>
+    <p class="hint">改账后自动下载一份完整 JSON，包含账单和图片，未加密。每次都会新增文件，请妥善保管并留意手机空间。</p>
+    <p class="note">${plan.stamp?'上次请求下载 '+E(plan.stamp)+'。':''}浏览器可能拦截下载或要求确认。请到「文件管理 → 下载」核对，清除网站数据后需重新开启。</p>
+    ${['each','daily','off'].map(key=>btn('auto-set',(plan.mode===key?'✓ ':'')+(key==='off'?'关闭自动备份':autoModes[key]+'下载'),key===plan.mode?'primary wide':'soft wide','',key)).join('')}
+    <p class="hint">开启时有账单会先下载一份。每天一次只包含首次改账时的数据。个人、商家需分别开启。无云端同步，恢复请用「导入备份」。</p>
+  </div>`);
+}
 function manage(){
   const menu=(a,img,title,sub)=>btn(a,`<span class="badge mint">${ico(img,20)}</span><span class="grow"><b>${title}</b><small>${sub}</small></span>${ico('ChevronRight',18)}`,'menu-row');
   return `<div class="profile"><section class="box"><h2>${biz?E(shopName||'商家账本'):'个人账本'}</h2>
@@ -49,11 +81,12 @@ function manage(){
     <div class="note">${ico('HardDrive',19)}<span>${bookName()}共 ${rows.length} 笔账单、${rows.filter(r=>r.photo).length} 张图片。账单只存在当前浏览器，清理数据或换手机前请先备份。</span></div>
     </section><section class="box"><h2>数据管理</h2>
     ${menu('backup','Download','备份账本','导出全部账单和图片为 JSON 文件')}
+    ${menu('auto-backup','RefreshCw','自动备份',autoModes[backupPlan().mode]+' · 保存到下载文件夹')}
     ${menu('restore','Upload','导入备份','合并账单，保留本机已有的同编号记录')}
     ${menu('csv','FileSpreadsheet','导出表格','用 Excel 或 WPS 打开全部账单，不含图片')}
     </section>
     <section class="box">${menu('install','Smartphone','添加到桌面','安装轻记账本或查看手机操作步骤')}${menu('share-app','Share2','分享轻记账本','分享二维码或网址，朋友独立记账')}${menu('help','CircleHelp','使用帮助','记账、图片识别和数据保存')}</section>
-    <p class="footnote">轻记账本 · 1.4</p></div>`;
+    <p class="footnote">轻记账本 · 1.5</p></div>`;
 }
 function download(body,name,type){
   const url=URL.createObjectURL(new Blob([body],{type}));
@@ -61,8 +94,22 @@ function download(body,name,type){
   document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),90000);
   toast('已请求下载，请到浏览器下载记录中查看');
 }
-async function manageAction(a){
+async function manageAction(a,v){
   switch(a){
+    case 'auto-backup':backupSettings();break;
+    case 'auto-set':{
+      if(!['off','each','daily'].includes(v))break;
+      if(v===backupPlan().mode){hideSheet();break}
+      pending=true;
+      try{
+        localStorage.setItem(autoKey(),JSON.stringify({mode:v}));
+        hideSheet();render();
+        toast(v==='off'?'已关闭自动备份':'已开启自动备份');
+        if(v!=='off')await autoBackup(true);
+      }catch(_){toast('无法保存设置，请检查浏览器存储权限')}
+      finally{pending=false}
+      break;
+    }
     case 'install':showInstall();break;
     case 'install-now':{
       const promptEvent=installEvent;
@@ -132,6 +179,7 @@ $('#restore').onchange=async e=>{
     const added=await Books.merge(entries);await reload();
     if(added)month=rows[0].when.slice(0,7);
     clearFilters();go('home');toast('已导入 '+added+' 笔，跳过 '+(entries.length-added)+' 笔');
+    if(added)await autoBackup();
   }catch(err){fail(err)}finally{pending=false}
 };
 async function switchBook(key){

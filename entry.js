@@ -79,6 +79,7 @@ async function deleteEntry(){
     await Books.remove(draft.row.id);await reload();hideSheet();
     if(page==='search')refreshSearch();else render();
     toast('已删除账单');
+    await autoBackup();
   }catch(e){fail(e)}finally{pending=false}
 }
 const newId=()=>Date.now().toString(36)+'_'+Array.from(crypto.getRandomValues(new Uint32Array(3)),n=>n.toString(36)).join('');
@@ -105,6 +106,7 @@ async function saveEntry(e){
     else {clearFilters();month=r.when.slice(0,7);go('home')}
     toast(editing?'修改已保存':'已记入'+mon(r.when)+' · '+types[kind]+' '+display(cents));
     if(navigator.storage?.persist)navigator.storage.persist().catch(()=>{});
+    await autoBackup();
   }catch(err){fail(err);if($('#save'))$('#save').disabled=false}
   finally{pending=false}
 }
