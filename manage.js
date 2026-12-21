@@ -1,12 +1,16 @@
 'use strict';
-const shareURL=new URL('./',location.href).href;
+const nativeLedger=location.hostname==='appassets.androidplatform.net'&&!!window.QingjiFiles;
+const shareURL=nativeLedger?'https://timerjabxjsbj.github.io/qingji-ledger-web/':new URL('./',location.href).href;
+const quarkBrowser=/Quark/i.test(navigator.userAgent);
+const oppoBrowser=/OppoBrowser|HeyTapBrowser|OPPO|ColorOS/i.test(navigator.userAgent);
+const androidDevice=/Android/i.test(navigator.userAgent)||quarkBrowser||oppoBrowser;
 let installEvent=null,installedHere=false;
 const chatBrowser=/MicroMessenger|\bQQ\//i.test(navigator.userAgent);
 const huaweiBrowser=/HuaweiBrowser|HUAWEI|HarmonyOS|OpenHarmony/i.test(navigator.userAgent);
 let installResult='';
 const standalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
 window.addEventListener('beforeinstallprompt',event=>{
-  if(chatBrowser||huaweiBrowser||installResult||installedHere)return;
+  if(nativeLedger||chatBrowser||huaweiBrowser||installResult||installedHere)return;
   event.preventDefault();
   installEvent=event;
   const button=$('#install-now');
@@ -18,21 +22,27 @@ window.addEventListener('appinstalled',()=>{
   toast('安装已完成，请在应用列表或桌面查找轻记账本');
 });
 function showInstall(){
+  if(nativeLedger){
+    modal('安卓应用',`<article><h3>轻记账本 · 1.5.2</h3><p>本机离线版。账单保存在应用中，卸载前请先备份。更新请用手机浏览器打开下方网址，下载新版后覆盖安装。</p></article><div class="stack share-card"><textarea readonly id="share-url" rows="2">${E(shareURL)}</textarea>${btn('copy-url','复制官网地址','primary wide')}</div>`);return;
+  }
   if(standalone()||installedHere){
     modal('添加到桌面','<article><h3>已安装轻记账本</h3><p>可以从桌面或应用列表打开。如果桌面没有图标，请在应用列表中长按轻记账本，拖到桌面。</p></article>');
     return;
   }
   const huawei='<h3>鸿蒙 · 华为浏览器</h3><p>点浏览器的四点菜单「∷」。鸿蒙 5 及以上选「添加至桌面」并点 ✓。较早版本选「添加至 → 桌面」。</p>';
   const android='<h3>安卓 · Chrome</h3><p>点地址栏旁的「⋮」→「安装并创建快捷方式」或「添加到主屏幕」。选择「创建快捷方式」或「安装」，再确认。</p>';
+  const apkAllowed=!chatBrowser&&!/iPhone|iPad|OpenHarmony|HarmonyOS NEXT/i.test(navigator.userAgent)&&(!huaweiBrowser||quarkBrowser||oppoBrowser);
+  const apkGuide=`<h3>${quarkBrowser?'夸克':oppoBrowser?'OPPO 浏览器':'安卓手机'}</h3><p>点上方按钮下载 qingji.apk，完成后打开浏览器的「下载」或「下载管理」，点文件并按系统提示安装。</p>`;
   const guide=chatBrowser?
     '<h3>先用系统浏览器打开 ↗</h3><p>点屏幕右上角「···」，选择「在浏览器打开」。没有这个选项时，复制下方网址，粘贴到手机浏览器地址栏。</p>':
     /iPhone|iPad/i.test(navigator.userAgent)?'<h3>Safari</h3><p>点分享 → 添加到主屏幕 → 添加。</p>':
-    huaweiBrowser?huawei:android;
-  const other=chatBrowser?android+huawei:huaweiBrowser?android:huawei;
-  modal('添加到桌面',`<div class="stack share-card" id="install-guide">
-    <div style="display:flex;align-items:center;gap:12px"><img style="width:54px;margin:0;border-radius:13px" src="icon192.png" alt=""><div><h3>轻记账本</h3><p class="hint">网页应用 · 无需下载安装包</p></div></div>
+    apkAllowed?apkGuide:huawei;
+  const other=chatBrowser?'<p>用夸克或 OPPO 浏览器打开后，进入「我的 → 下载安卓版」即可下载 APK。</p>'+android+huawei:huaweiBrowser?android:android+huawei;
+  modal('下载与添加到桌面',`<div class="stack share-card" id="install-guide">
+    <div style="display:flex;align-items:center;gap:12px"><img style="width:54px;margin:0;border-radius:13px" src="icon192.png" alt=""><div><h3>轻记账本</h3><p class="hint">${apkAllowed?'安卓离线版 · Android 10 及以上':'网页应用 · 添加快捷方式'}</p></div></div>
+    ${apkAllowed?`<a id="apk-download" class="primary wide" href="./qingji.apk" download="qingji.apk">${ico('Download',20)}下载安卓版 APK</a><p class="hint">已有账单？先在「我的」备份，再到应用里导入。网页和应用分别保存数据。</p>`:''}
     <div id="install-result" role="status" class="note" ${installResult?'':'hidden'}>${E(installResult)}</div>
-    <button type="button" class="primary wide" id="install-now" data-a="install-now" ${installEvent?'':'hidden'}>${ico('Smartphone',18)} 打开浏览器安装窗口</button>
+    <button type="button" class="soft wide" id="install-now" data-a="install-now" ${installEvent?'':'hidden'}>${ico('Smartphone',18)} 仅添加网页版到桌面</button>
     <article>${guide}</article>
     ${btn('copy-url',ico('BookMarked',17)+'复制账本网址',chatBrowser?'primary wide':'soft wide')}
     <textarea id="share-url" aria-label="账本网址" rows="2" readonly>${E(shareURL)}</textarea>
@@ -70,7 +80,7 @@ async function autoBackup(force=false){
     if(backupPlan().mode!==plan.mode)return;
     download(data,file,'application/json');
     localStorage.setItem(autoKey(),JSON.stringify({mode:plan.mode,day:force?'':today(),stamp}));
-    toast('已请求下载备份，请在下载记录确认',4200);
+    toast(nativeLedger?'备份已保存到 Download/轻记账本':'已请求下载备份，请在下载记录确认',4200);
   }catch(_){toast('自动备份未完成，请到「我的」手动备份',5000)}
 }
 function backupSettings(){
@@ -85,19 +95,23 @@ function backupSettings(){
 }
 function manage(){
   const menu=(a,img,title,sub)=>btn(a,`<span class="badge mint">${ico(img,20)}</span><span class="grow"><b>${title}</b><small>${sub}</small></span>${ico('ChevronRight',18)}`,'menu-row');
-  return `<div class="profile">${cloudPanel()}<section class="box"><h2>${biz?E(shopName||'商家账本'):'个人账本'}</h2>
+  return `<div class="profile">${cloudPanel()}${!nativeLedger&&androidDevice&&!huaweiBrowser?`<section class="box">${menu('install','Download','下载安卓版','夸克、OPPO 浏览器等均可访问 · APK')}</section>`:''}<section class="box"><h2>${biz?E(shopName||'商家账本'):'个人账本'}</h2>
     ${menu('profile','UserRound',E(person),biz?'默认经手人 · 编辑店铺信息':'默认记账人员 · 编辑个人信息')}
-    <div class="note">${ico('HardDrive',19)}<span>${bookName()}共 ${rows.length} 笔账单、${rows.filter(r=>r.photo).length} 张图片。${account?'清理数据前请确认已同步，建议另存本地备份。':'数据保存在当前浏览器。网站更新会保留账单，清除网站数据前请先备份。'}</span></div>
+    <div class="note">${ico('HardDrive',19)}<span>${bookName()}共 ${rows.length} 笔账单、${rows.filter(r=>r.photo).length} 张图片。${account?'清理数据前请确认已同步，建议另存本地备份。':nativeLedger?'数据保存在应用内，清除应用数据或卸载前请备份。':'数据保存在当前浏览器。网站更新会保留账单，清除网站数据前请先备份。'}</span></div>
     </section><section class="box"><h2>数据管理</h2>
     ${menu('backup','Download','备份账本','导出全部账单和图片为 JSON 文件')}
     ${menu('auto-backup','RefreshCw','自动备份',autoModes[backupPlan().mode]+' · 保存到下载文件夹')}
     ${menu('restore','Upload','导入备份','合并账单，保留本机已有的同编号记录')}
     ${menu('csv','FileSpreadsheet','导出表格','用 Excel 或 WPS 打开全部账单，不含图片')}
     </section>
-    <section class="box">${menu('install','Smartphone','添加到桌面','安装轻记账本或查看手机操作步骤')}${menu('share-app','Share2','分享轻记账本','分享二维码或网址，朋友独立记账')}${menu('help','CircleHelp','使用帮助','记账、图片识别和数据保存')}</section>
-    <p class="footnote">轻记账本 · ${cloud?'1.6':'1.5.1'} · 自动检查更新</p></div>`;
+    <section class="box">${!nativeLedger&&androidDevice&&!huaweiBrowser?'':menu('install','Smartphone',nativeLedger?'关于安卓版':'下载与添加到桌面',nativeLedger?'查看版本与更新方式':'安装轻记账本或查看手机操作步骤')}${menu('share-app','Share2','分享轻记账本','分享二维码或网址，朋友独立记账')}${menu('help','CircleHelp','使用帮助','记账、图片识别和数据保存')}</section>
+    <p class="footnote">轻记账本 · ${cloud?'1.6':'1.5.2'} · ${nativeLedger?'安卓离线版':'自动检查更新'}</p></div>`;
 }
 function download(body,name,type){
+  if(nativeLedger){
+    if(!QingjiFiles.save(body,name.split('.').pop()))throw Error('保存失败');
+    toast('已保存到 Download/轻记账本');return;
+  }
   const url=URL.createObjectURL(new Blob([body],{type}));
   const a=document.createElement('a');a.href=url;a.download=name;
   document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),90000);
@@ -132,7 +146,7 @@ async function manageAction(a,v){
         installEvent=null;installResult=msg;
         if(status.isConnected){status.hidden=false;status.textContent=msg;$('#install-now').hidden=true}
       };
-      const fallback='浏览器未确认安装。请按下方步骤手动添加桌面快捷方式。';
+      const fallback='浏览器未确认添加。请展开下方说明，或直接下载安卓版。';
       const timer=setTimeout(()=>report(fallback),12000);
       try{
         const choice=await promptEvent.prompt()||await promptEvent.userChoice;
@@ -147,10 +161,11 @@ async function manageAction(a,v){
         <img src="${imageURL}" alt="轻记账本公开访问二维码">
         <p class="hint">请用手机浏览器扫码打开。朋友在自己的设备上记账，分享时不会带上你的账单和照片。</p>
         <textarea id="share-url" aria-label="分享链接" rows="3" readonly>${E(shareURL)}</textarea>
-        <div class="pair">${btn('copy-url',ico('BookMarked',17)+'复制链接','soft')}<a class="soft" download="轻记账本-分享码.png" href="${imageURL}">${ico('Download',17)}保存二维码</a></div>
-        ${btn('install',ico('Smartphone',18)+'添加到桌面','soft wide')}
+        <div class="pair">${btn('copy-url',ico('BookMarked',17)+'复制链接','soft')}${nativeLedger?btn('save-code','保存二维码','soft'):`<a class="soft" download="轻记账本-分享码.png" href="${imageURL}">${ico('Download',17)}保存二维码</a>`}</div>
+        ${nativeLedger?'':btn('install',ico('Smartphone',18)+'下载与添加到桌面','soft wide')}
         ${navigator.share?btn('send-url',ico('Share2',18)+'系统分享','primary wide'):''}
         </div>`);break;
+    case 'save-code':if(nativeLedger)download(sharingCode().split(',')[1],'qr.png','image/png');break;
     case 'copy-url':
       try{await navigator.clipboard.writeText(shareURL);toast('链接已复制')}
       catch(_){const field=$('#share-url');field.focus();field.select();field.setSelectionRange(0,field.value.length);toast('请长按选中的链接复制')}
@@ -227,7 +242,7 @@ document.addEventListener('visibilitychange',async()=>{
     if(page==='search')refreshSearch();else render();
   }catch(e){fail(e)}
 });
-if('serviceWorker'in navigator&&location.protocol==='https:'&&!document.getElementById('local-engine')){
+if(!nativeLedger&&'serviceWorker'in navigator&&location.protocol==='https:'&&!document.getElementById('local-engine')){
   navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(registration=>{
     let checked=Date.now();
     function checkUpdate(){
