@@ -1,0 +1,22 @@
+name: 报告问题
+description: 请写下手机型号、系统和浏览器版本、操作步骤、预期结果和实际结果。
+title: "[报告问题] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: 反馈内容会公开。请使用虚构数据，不要上传真实账单、票据、备份或联系方式。
+  - type: textarea
+    id: details
+    attributes:
+      label: 如何复现？
+      description: 请写下手机型号、系统和浏览器版本、操作步骤、预期结果和实际结果。
+    validations:
+      required: true
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: 隐私检查
+      options:
+        - label: 我已移除个人信息和真实账单
+          required: true
