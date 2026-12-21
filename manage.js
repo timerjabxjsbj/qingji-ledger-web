@@ -1,8 +1,12 @@
 'use strict';
 const shareURL=new URL('./',location.href).href;
 let installEvent=null,installedHere=false;
+const chatBrowser=/MicroMessenger|\bQQ\//i.test(navigator.userAgent);
+const huaweiBrowser=/HuaweiBrowser|HUAWEI|HarmonyOS|OpenHarmony/i.test(navigator.userAgent);
+let installResult='';
 const standalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
 window.addEventListener('beforeinstallprompt',event=>{
+  if(chatBrowser||huaweiBrowser||installResult||installedHere)return;
   event.preventDefault();
   installEvent=event;
   const button=$('#install-now');
@@ -18,18 +22,22 @@ function showInstall(){
     modal('添加到桌面','<article><h3>已安装轻记账本</h3><p>可以从桌面或应用列表打开。如果桌面没有图标，请在应用列表中长按轻记账本，拖到桌面。</p></article>');
     return;
   }
-  const inChat=/MicroMessenger|\bQQ\//i.test(navigator.userAgent);
+  const huawei='<h3>鸿蒙 · 华为浏览器</h3><p>点浏览器的四点菜单「∷」。鸿蒙 5 及以上选「添加至桌面」并点 ✓。较早版本选「添加至 → 桌面」。</p>';
+  const android='<h3>安卓 · Chrome</h3><p>点地址栏旁的「⋮」→「安装并创建快捷方式」或「添加到主屏幕」。选择「创建快捷方式」或「安装」，再确认。</p>';
+  const guide=chatBrowser?
+    '<h3>先用系统浏览器打开 ↗</h3><p>点屏幕右上角「···」，选择「在浏览器打开」。没有这个选项时，复制下方网址，粘贴到手机浏览器地址栏。</p>':
+    /iPhone|iPad/i.test(navigator.userAgent)?'<h3>Safari</h3><p>点分享 → 添加到主屏幕 → 添加。</p>':
+    huaweiBrowser?huawei:android;
+  const other=chatBrowser?android+huawei:huaweiBrowser?android:huawei;
   modal('添加到桌面',`<div class="stack share-card" id="install-guide">
-    <div style="display:flex;align-items:center;gap:12px"><img style="width:54px;margin:0;border-radius:13px" src="icon192.png" alt=""><div><h3>轻记账本</h3><p class="hint">下次轻点桌面图标就能记账</p></div></div>
-    <button type="button" class="primary wide" id="install-now" data-a="install-now" ${installEvent?'':'hidden'}>${ico('Download',18)} 立即安装</button>
-    <article>
-      ${inChat?'<h3>先用系统浏览器打开</h3><p>点右上角「···」，选择「在浏览器打开」。也可以复制下方链接，粘贴到手机浏览器。</p>':''}
-      <h3>安卓 · 鸿蒙</h3><p>打开浏览器菜单「⋮」或「☰」，选择「添加到主屏幕」「添加到桌面」或「安装应用」，再点确认。有些浏览器会把桌面选项放在「添加至」里。</p>
-      <h3>找不到选项？</h3><p>可先收藏网址。微信内请转到系统浏览器。使用 Safari 时，点分享，再选「添加到主屏幕」。</p>
-    </article>
+    <div style="display:flex;align-items:center;gap:12px"><img style="width:54px;margin:0;border-radius:13px" src="icon192.png" alt=""><div><h3>轻记账本</h3><p class="hint">网页应用 · 无需下载安装包</p></div></div>
+    <div id="install-result" role="status" class="note" ${installResult?'':'hidden'}>${E(installResult)}</div>
+    <button type="button" class="primary wide" id="install-now" data-a="install-now" ${installEvent?'':'hidden'}>${ico('Smartphone',18)} 打开浏览器安装窗口</button>
+    <article>${guide}</article>
+    ${btn('copy-url',ico('BookMarked',17)+'复制账本网址',chatBrowser?'primary wide':'soft wide')}
     <textarea id="share-url" aria-label="账本网址" rows="2" readonly>${E(shareURL)}</textarea>
-    ${btn('copy-url',ico('BookMarked',17)+'复制网址','soft wide')}
-    <p class="hint">账单仅保存在当前浏览器。换浏览器前，请在「我的」中备份个人和商家账本。</p>
+    <details><summary>${chatBrowser?'打开后如何添加到桌面？':'其他浏览器 · 安卓与鸿蒙'}</summary><article style="margin-top:12px">${other}<p>浏览器菜单没有桌面选项时，可先收藏本页。</p></article></details>
+    <p class="hint">换浏览器前，请在「我的」中核对个人和商家账本的备份状态。</p>
   </div>`);
 }
 function sharingCode(){
@@ -43,7 +51,7 @@ function sharingCode(){
   return canvas.toDataURL('image/png');
 }
 const autoModes={off:'未开启',daily:'每天首次改账后',each:'每次改账后'};
-const autoKey=()=>'qingji.auto.'+book;
+const autoKey=()=>'qingji.auto.'+book+(account?'.'+account.id:'');
 function backupPlan(){
   try{
     const plan=JSON.parse(localStorage.getItem(autoKey()));
@@ -52,6 +60,7 @@ function backupPlan(){
   return {mode:'off'};
 }
 async function autoBackup(force=false){
+  if(!force)void syncCloud();
   const plan=backupPlan();
   if(plan.mode==='off'||!rows.length||(!force&&plan.mode==='daily'&&plan.day===today()))return;
   try{
@@ -71,14 +80,14 @@ function backupSettings(){
     <p class="hint">改账后自动下载一份完整 JSON，包含账单和图片，未加密。每次都会新增文件，请妥善保管并留意手机空间。</p>
     <p class="note">${plan.stamp?'上次请求下载 '+E(plan.stamp)+'。':''}浏览器可能拦截下载或要求确认。请到「文件管理 → 下载」核对，清除网站数据后需重新开启。</p>
     ${['each','daily','off'].map(key=>btn('auto-set',(plan.mode===key?'✓ ':'')+(key==='off'?'关闭自动备份':autoModes[key]+'下载'),key===plan.mode?'primary wide':'soft wide','',key)).join('')}
-    <p class="hint">开启时有账单会先下载一份。每天一次只包含首次改账时的数据。个人、商家需分别开启。无云端同步，恢复请用「导入备份」。</p>
+    <p class="hint">开启时有账单会先下载一份。每天一次只包含首次改账时的数据。个人、商家需分别开启。本地文件请用「导入备份」恢复。</p>
   </div>`);
 }
 function manage(){
   const menu=(a,img,title,sub)=>btn(a,`<span class="badge mint">${ico(img,20)}</span><span class="grow"><b>${title}</b><small>${sub}</small></span>${ico('ChevronRight',18)}`,'menu-row');
-  return `<div class="profile"><section class="box"><h2>${biz?E(shopName||'商家账本'):'个人账本'}</h2>
+  return `<div class="profile">${cloudPanel()}<section class="box"><h2>${biz?E(shopName||'商家账本'):'个人账本'}</h2>
     ${menu('profile','UserRound',E(person),biz?'默认经手人 · 编辑店铺信息':'默认记账人员 · 编辑个人信息')}
-    <div class="note">${ico('HardDrive',19)}<span>${bookName()}共 ${rows.length} 笔账单、${rows.filter(r=>r.photo).length} 张图片。账单只存在当前浏览器，清理数据或换手机前请先备份。</span></div>
+    <div class="note">${ico('HardDrive',19)}<span>${bookName()}共 ${rows.length} 笔账单、${rows.filter(r=>r.photo).length} 张图片。${account?'清理数据前请确认已同步，建议另存本地备份。':'数据保存在当前浏览器。网站更新会保留账单，清除网站数据前请先备份。'}</span></div>
     </section><section class="box"><h2>数据管理</h2>
     ${menu('backup','Download','备份账本','导出全部账单和图片为 JSON 文件')}
     ${menu('auto-backup','RefreshCw','自动备份',autoModes[backupPlan().mode]+' · 保存到下载文件夹')}
@@ -86,7 +95,7 @@ function manage(){
     ${menu('csv','FileSpreadsheet','导出表格','用 Excel 或 WPS 打开全部账单，不含图片')}
     </section>
     <section class="box">${menu('install','Smartphone','添加到桌面','安装轻记账本或查看手机操作步骤')}${menu('share-app','Share2','分享轻记账本','分享二维码或网址，朋友独立记账')}${menu('help','CircleHelp','使用帮助','记账、图片识别和数据保存')}</section>
-    <p class="footnote">轻记账本 · 1.5</p></div>`;
+    <p class="footnote">轻记账本 · ${cloud?'1.6':'1.5.1'} · 自动检查更新</p></div>`;
 }
 function download(body,name,type){
   const url=URL.createObjectURL(new Blob([body],{type}));
@@ -95,6 +104,7 @@ function download(body,name,type){
   toast('已请求下载，请到浏览器下载记录中查看');
 }
 async function manageAction(a,v){
+  if(a.startsWith('cloud-'))return cloudAction(a);
   switch(a){
     case 'auto-backup':backupSettings();break;
     case 'auto-set':{
@@ -115,12 +125,19 @@ async function manageAction(a,v){
       const promptEvent=installEvent;
       if(!promptEvent){showInstall();break}
       installEvent=null;
+      const status=$('#install-result');
       $('#install-now').hidden=true;
+      const report=msg=>{
+        if(installedHere)return;
+        installEvent=null;installResult=msg;
+        if(status.isConnected){status.hidden=false;status.textContent=msg;$('#install-now').hidden=true}
+      };
+      const fallback='浏览器未确认安装。请按下方步骤手动添加桌面快捷方式。';
+      const timer=setTimeout(()=>report(fallback),12000);
       try{
-        await promptEvent.prompt();
-        const choice=await promptEvent.userChoice;
-        if(!installedHere)toast(choice.outcome==='accepted'?'已提交安装请求，请查看系统提示':'已取消，可通过浏览器菜单添加');
-      }catch(_){toast('请通过浏览器菜单添加到桌面')}
+        const choice=await promptEvent.prompt()||await promptEvent.userChoice;
+        report(choice?.outcome==='accepted'?'浏览器已接受请求，请查看桌面或应用列表。':fallback);
+      }catch(_){report(fallback)}finally{clearTimeout(timer)}
       break;
     }
     case 'share-app':
@@ -150,6 +167,7 @@ async function manageAction(a,v){
         if(!value.name){toast('请填写姓名或称呼');return}
         try{
           await Books.set('profile',value);person=value.name;profilePhone=value.phone;shopName=value.store;hideSheet();render();toast(biz?'已保存店铺信息':'已保存个人信息');
+          void syncCloud();
         }catch(err){fail(err)}
       };break;
     case 'csv':case 'backup':{
@@ -165,7 +183,7 @@ async function manageAction(a,v){
       modal('使用帮助',`<article><h3>切换账本</h3><p>顶部可切换个人与商家账本。两个账本分开存储、统计和备份。商家净收支按当月实际收入减去支出计算。</p><h3>快速录入</h3><p>点首页分类，输入金额后保存。点“记一笔”可切换收入或支出。点击已有账单可以编辑或删除。</p>
       <h3>拍照或上传</h3><p>点“扫描”，拍一张小票或导入一张付款截图。拍摄时让票据尽量占满画面。识别完成后请核实金额、日期和商家。识别失败仍能手动填写并保留图片。</p>
       <h3>找到账单</h3><p>点首页放大镜可以跨月搜索。用空格分开多个关键词，还能指定起止日期。点日历查看某一天的账单。</p>
-      <h3>换机和备份</h3><p>请用固定的浏览器打开同一地址，避免使用无痕模式。账单和压缩后的图片保存在当前浏览器，不会自动同步。换手机前下载 JSON 备份，到另一台设备导入。CSV 表格只用于查看。</p>
+      <h3>换机和备份</h3><p>请用固定的浏览器打开同一地址，避免使用无痕模式。${cloud?'登录后会自动备份账号下的账单和图片。游客数据需先导入。':''}换手机前下载 JSON 备份，到另一台设备导入。CSV 表格只用于查看。</p>
       <h3>添加到桌面</h3><p>在线版可在系统浏览器菜单中查找“添加到桌面”或“安装应用”。个别浏览器不提供该入口，可直接收藏链接。</p></article>`);break;
   }
 }
@@ -210,10 +228,24 @@ document.addEventListener('visibilitychange',async()=>{
   }catch(e){fail(e)}
 });
 if('serviceWorker'in navigator&&location.protocol==='https:'&&!document.getElementById('local-engine')){
-  navigator.serviceWorker.register('./sw.js').catch(()=>{});
+  navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(registration=>{
+    let checked=Date.now();
+    function checkUpdate(){
+      if(!navigator.onLine||document.hidden||Date.now()-checked<300000)return;
+      checked=Date.now();
+      registration.update().catch(()=>{});
+    }
+    document.addEventListener('visibilitychange',checkUpdate);
+    setInterval(checkUpdate,300000);
+    let previous=navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener('controllerchange',()=>{
+      if(previous)toast('新版已就绪，保存后重新打开即可使用',6000);
+      previous=navigator.serviceWorker.controller;
+    });
+  }).catch(()=>{});
 }
 let initialBook='personal';try{initialBook=localStorage.getItem('qingji.mode')||initialBook}catch(_){}
 const requestedBook=new URLSearchParams(location.search).get('book');
 if(['personal','shop'].includes(requestedBook))initialBook=requestedBook;
-switchBook(initialBook);
+startLedger(initialBook);
 

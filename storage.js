@@ -1,10 +1,11 @@
 'use strict';
-function openBook(book){
+function openBook(book,owner=''){
+  const categories=book==='shop'?Ledger.commercial:Ledger.personal;
   let db;
   function connect(){
     if(db)return Promise.resolve(db);
     return new Promise((resolve,reject)=>{
-      const req=indexedDB.open('qingji-ledger-'+book,1);
+      const req=indexedDB.open('qingji-ledger-'+book+(owner?'-'+owner:''),1);
       req.onupgradeneeded=()=>{
         req.result.createObjectStore('bills',{keyPath:'id'});
         req.result.createObjectStore('images');
@@ -26,14 +27,21 @@ function openBook(book){
   }
   async function save(row,image){
     if(!Ledger.validate(row)||row.photo!==!!image)throw Error('账单内容有误，请检查后再保存');
-    await run(['bills','images'],true,(b,i)=>{
+    await run(['bills','images','prefs'],true,(b,i,p)=>{
       b.put(row);if(image)i.put(image,row.id);else i.delete(row.id);
+      mark(p,row.id);
     });
   }
-  const remove=id=>run(['bills','images'],true,(b,i)=>{b.delete(id);i.delete(id)});
+  function mark(p,id){
+    if(owner)p.put(crypto.randomUUID(),'dirty:'+id);
+  }
+  const remove=id=>run(['bills','images','prefs'],true,(b,i,p)=>{b.delete(id);i.delete(id);mark(p,id)});
   const all=()=>run(['bills'],false,b=>b.getAll());
   const picture=id=>run(['images'],false,i=>i.get(id));
-  const set=(k,v)=>run(['prefs'],true,p=>p.put(v,k));
+  const set=(k,v)=>run(['prefs'],true,p=>{
+    if(k==='profile')mark(p,'@profile');
+    return p.put(v,k);
+  });
   const get=k=>run(['prefs'],false,p=>p.get(k));
   async function backup(rows){
     const entries=[];
@@ -50,23 +58,65 @@ function openBook(book){
     if(parsed.book!==book)throw Error('wrong-book');
     const entries=new Map();
     for(const {row:r,image} of parsed.entries){
-      if(!Ledger.validate(r)||(r.photo?typeof image!=='string'||!/^data:image\/jpeg;base64,[a-zA-Z0-9+/]+=*$/.test(image):image!==null))throw Error('备份已损坏');
+      if(!Ledger.validate(r,categories)||(r.photo?typeof image!=='string'||!/^data:image\/jpeg;base64,[a-zA-Z0-9+/]+=*$/.test(image):image!==null))throw Error('备份已损坏');
       entries.set(r.id,{row:r,image});
     }
     return Array.from(entries.values());
   }
   async function merge(entries){
     let added=0;
-    await run(['bills','images'],true,(b,i)=>{
+    await run(['bills','images','prefs'],true,(b,i,p)=>{
       for(const {row,image} of entries){
         const has=b.getKey(row.id);
-        has.onsuccess=()=>{if(has.result===undefined){b.add(row);if(image)i.put(image,row.id);added++}};
+        has.onsuccess=()=>{if(has.result===undefined){b.add(row);if(image)i.put(image,row.id);mark(p,row.id);added++}};
       }
     });
     return added;
   }
-  return {save,remove,all,picture,set,get,merge,backup,unpack};
+  const dirty=()=>run(['prefs'],false,p=>p.getAllKeys(IDBKeyRange.bound('dirty:','dirty;')));
+  async function outgoing(id){
+    const data={};
+    await run(['bills','images','prefs'],false,(b,i,p)=>{
+      for(const [field,req] of Object.entries({row:b.get(id),image:i.get(id),profile:p.get('profile'),base:p.get('rev:'+id),rev:p.get('dirty:'+id)}))
+        req.onsuccess=()=>{data[field]=req.result};
+    });
+    if(data.row?.photo&&!data.image)throw Error('missing image');
+    return data;
+  }
+  function ack(id,rev){
+    return run(['prefs'],true,p=>{
+      const req=p.get('dirty:'+id);
+      req.onsuccess=()=>{p.put(rev,'rev:'+id);if(req.result===rev)p.delete('dirty:'+id)};
+    });
+  }
+  async function receive(items){
+    for(const {item_id,payload} of items)if(payload){
+      if(item_id==='@profile'){
+        if(!['name','phone','store'].every(k=>typeof payload.profile?.[k]==='string'&&payload.profile[k].length<=64))throw Error('invalid profile');
+        continue;
+      }
+      if(payload.row?.id!==item_id)throw Error('wrong id');
+      unpack(JSON.stringify({app:'qingji',v:1,book,entries:[payload]}));
+    }
+    await run(['bills','images','prefs'],true,(b,i,p)=>{
+      for(const {item_id:id,payload,revision} of items){
+        const req=p.get('dirty:'+id);
+        req.onsuccess=()=>{
+          if(req.result)return;
+          if(id==='@profile'){
+            if(payload)p.put(payload.profile,'profile');
+            p.put(revision,'rev:'+id);return;
+          }
+          if(payload)b.put(payload.row);else b.delete(id);
+          if(payload?.image)i.put(payload.image,id);else i.delete(id);
+          p.put(revision,'rev:'+id);
+        };
+      }
+    });
+  }
+  return {save,remove,all,picture,set,get,merge,backup,unpack,dirty,outgoing,ack,receive};
 }
-const databases={personal:openBook('personal'),shop:openBook('shop')};
+const guestBooks={personal:openBook('personal'),shop:openBook('shop')};
+let databases=guestBooks;
 let Books=databases.personal;
 if(typeof module!=='undefined')module.exports=databases;

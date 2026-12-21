@@ -1,11 +1,11 @@
 'use strict';
 const cachePrefix='qingji-'+self.registration.scope+'-';
-const cacheKey=cachePrefix+'2dd75324b22ed85c';
-const assets=['./','index.html','app.webmanifest','main.css','icons.js','ledger.js','storage.js','app.js','entry.js','scan.js','manage.js','mark.svg','icon192.png','icon512.png','lake.webp','engine.js','credits.txt'];
+const cacheKey=cachePrefix+'f64cfcf8a8f26005';
+const assets=['./','index.html','app.webmanifest','main.css','icons.js','ledger.js','storage.js','supabase.js','cloud.js','app.js','entry.js','scan.js','manage.js','mark.svg','icon192.png','icon512.png','lake.webp','engine.js','credits.txt'];
 const urls=assets.concat('qr-lib.js').map(a=>new URL(a,self.registration.scope).href);
 self.addEventListener('install',e=>e.waitUntil((async()=>{
  const cache=await caches.open(cacheKey);
- await cache.addAll(urls.filter(u=>!u.endsWith('/engine.js')));
+ await cache.addAll(urls.filter(u=>!u.endsWith('/engine.js')).map(u=>new Request(u,{cache:'reload'})));
  await cache.add(urls.find(u=>u.endsWith('/engine.js'))).catch(()=>{});
  await self.skipWaiting();
 })()));
@@ -18,6 +18,8 @@ self.addEventListener('fetch',e=>{
  if(req.method!=='GET'||!urls.includes(req.url))return;
  e.respondWith((async()=>{
    const cache=await caches.open(cacheKey);
+   const existing=await cache.match(req);
+   if(existing)return existing;
    try{
      const response=await fetch(req);
      if(!response.redirected&&response.status===200&&response.type==='basic')await cache.put(req,response.clone()).catch(()=>{});

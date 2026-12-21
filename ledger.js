@@ -115,7 +115,7 @@ const Ledger=(()=>{
     const order=pick(/^(?:订单号|交易单号|商户单号|订单编号)[:：]?([A-Za-z0-9-]{5,})$/);
     return {kind,cat,item:item||(cat==='话费'?'话费充值':shop),shop,when,cents:amount,via,order};
   }
-  function validate(r){
+  function validate(r,groups=Ledger.groups){
     return r&&typeof r.id==='string'&&/^[a-zA-Z0-9_-]{6,90}$/.test(r.id)&&validTime(r.when)&&r.book===(groups===commercial?'shop':'personal')&&
       ['out','in'].includes(r.kind)&&Object.prototype.hasOwnProperty.call(groups[r.kind],r.cat)&&
       Number.isSafeInteger(r.cents)&&r.cents>0&&r.cents<100000000000&&
