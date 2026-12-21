@@ -1,5 +1,37 @@
 'use strict';
 const shareURL=new URL('./',location.href).href;
+let installEvent=null,installedHere=false;
+const standalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+window.addEventListener('beforeinstallprompt',event=>{
+  event.preventDefault();
+  installEvent=event;
+  const button=$('#install-now');
+  if(button)button.hidden=false;
+});
+window.addEventListener('appinstalled',()=>{
+  installedHere=true;installEvent=null;
+  if($('#install-guide'))showInstall();
+  toast('安装已完成，请在应用列表或桌面查找轻记账本');
+});
+function showInstall(){
+  if(standalone()||installedHere){
+    modal('添加到桌面','<article><h3>已安装轻记账本</h3><p>可以从桌面或应用列表打开。如果桌面没有图标，请在应用列表中长按轻记账本，拖到桌面。</p></article>');
+    return;
+  }
+  const inChat=/MicroMessenger|\bQQ\//i.test(navigator.userAgent);
+  modal('添加到桌面',`<div class="stack share-card" id="install-guide">
+    <div style="display:flex;align-items:center;gap:12px"><img style="width:54px;margin:0;border-radius:13px" src="icon192.png" alt=""><div><h3>轻记账本</h3><p class="hint">下次轻点桌面图标就能记账</p></div></div>
+    <button type="button" class="primary wide" id="install-now" data-a="install-now" ${installEvent?'':'hidden'}>${ico('Download',18)} 立即安装</button>
+    <article>
+      ${inChat?'<h3>先用系统浏览器打开</h3><p>点右上角「···」，选择「在浏览器打开」。也可以复制下方链接，粘贴到手机浏览器。</p>':''}
+      <h3>安卓 · 鸿蒙</h3><p>打开浏览器菜单「⋮」或「☰」，选择「添加到主屏幕」「添加到桌面」或「安装应用」，再点确认。有些浏览器会把桌面选项放在「添加至」里。</p>
+      <h3>找不到选项？</h3><p>可先收藏网址。微信内请转到系统浏览器。使用 Safari 时，点分享，再选「添加到主屏幕」。</p>
+    </article>
+    <textarea id="share-url" aria-label="账本网址" rows="2" readonly>${E(shareURL)}</textarea>
+    ${btn('copy-url',ico('BookMarked',17)+'复制网址','soft wide')}
+    <p class="hint">账单仅保存在当前浏览器。换浏览器前，请在「我的」中备份个人和商家账本。</p>
+  </div>`);
+}
 function sharingCode(){
   const qr=qrcode(0,'Q');qr.addData(shareURL,'Byte');qr.make();
   const size=qr.getModuleCount(),margin=6,scale=20,canvas=document.createElement('canvas');
@@ -20,8 +52,8 @@ function manage(){
     ${menu('restore','Upload','导入备份','合并账单，保留本机已有的同编号记录')}
     ${menu('csv','FileSpreadsheet','导出表格','用 Excel 或 WPS 打开全部账单，不含图片')}
     </section>
-    <section class="box">${menu('share-app','Share2','分享轻记账本','分享二维码或网址，朋友独立记账')}${menu('help','CircleHelp','使用帮助','记账、图片识别和数据保存')}</section>
-    <p class="footnote">轻记账本 · 1.3</p></div>`;
+    <section class="box">${menu('install','Smartphone','添加到桌面','安装轻记账本或查看手机操作步骤')}${menu('share-app','Share2','分享轻记账本','分享二维码或网址，朋友独立记账')}${menu('help','CircleHelp','使用帮助','记账、图片识别和数据保存')}</section>
+    <p class="footnote">轻记账本 · 1.4</p></div>`;
 }
 function download(body,name,type){
   const url=URL.createObjectURL(new Blob([body],{type}));
@@ -31,6 +63,19 @@ function download(body,name,type){
 }
 async function manageAction(a){
   switch(a){
+    case 'install':showInstall();break;
+    case 'install-now':{
+      const promptEvent=installEvent;
+      if(!promptEvent){showInstall();break}
+      installEvent=null;
+      $('#install-now').hidden=true;
+      try{
+        await promptEvent.prompt();
+        const choice=await promptEvent.userChoice;
+        if(!installedHere)toast(choice.outcome==='accepted'?'已提交安装请求，请查看系统提示':'已取消，可通过浏览器菜单添加');
+      }catch(_){toast('请通过浏览器菜单添加到桌面')}
+      break;
+    }
     case 'share-app':
       if(!/^https?:/.test(shareURL)){toast('请在已发布的网站上分享');break}
       const imageURL=sharingCode();
@@ -39,6 +84,7 @@ async function manageAction(a){
         <p class="hint">请用手机浏览器扫码打开。朋友在自己的设备上记账，分享时不会带上你的账单和照片。</p>
         <textarea id="share-url" aria-label="分享链接" rows="3" readonly>${E(shareURL)}</textarea>
         <div class="pair">${btn('copy-url',ico('BookMarked',17)+'复制链接','soft')}<a class="soft" download="轻记账本-分享码.png" href="${imageURL}">${ico('Download',17)}保存二维码</a></div>
+        ${btn('install',ico('Smartphone',18)+'添加到桌面','soft wide')}
         ${navigator.share?btn('send-url',ico('Share2',18)+'系统分享','primary wide'):''}
         </div>`);break;
     case 'copy-url':

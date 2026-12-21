@@ -1,6 +1,6 @@
 'use strict';
 const cachePrefix='qingji-'+self.registration.scope+'-';
-const cacheKey=cachePrefix+'965e7c2134cf765d';
+const cacheKey=cachePrefix+'e13419a34d4cc3aa';
 const assets=['./','index.html','app.webmanifest','main.css','icons.js','ledger.js','storage.js','app.js','entry.js','scan.js','manage.js','mark.svg','icon192.png','icon512.png','lake.webp','engine.js','credits.txt'];
 const urls=assets.concat('qr-lib.js').map(a=>new URL(a,self.registration.scope).href);
 self.addEventListener('install',e=>e.waitUntil((async()=>{
