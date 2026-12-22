@@ -67,7 +67,7 @@ function summary(){
 }
 function quick(){
   const items=biz?['销售','服务','进货','房租','更多']:['餐饮','交通','购物','话费','更多'];
-  return `<section class="quick box"><div class="line"><h2>${biz?'经营记账':'快捷记账'}</h2>${btn('scan',ico('ScanLine',18)+'扫描识别','link')}</div><div class="quick-grid">${items.map(c=>btn('new',badge(c,biz&&L.groups.in[c]?'in':'out',23)+'<span>'+c+'</span>','quick-btn','记录'+c,c==='更多'?'':c)).join('')}</div></section>`;
+  return `<section class="quick box"><div class="line"><h2>${biz?'经营记账':'快捷记账'}</h2><div class="quick-links">${nativeLedger?'':btn('install',ico('Download',17)+'下载','link')}${btn('scan',ico('ScanLine',18)+'扫描识别','link')}</div></div><div class="quick-grid">${items.map(c=>btn('new',badge(c,biz&&L.groups.in[c]?'in':'out',23)+'<span>'+c+'</span>','quick-btn','记录'+c,c==='更多'?'':c)).join('')}</div></section>`;
 }
 function clearFilters(){filters={};limit=40}
 function home(){

@@ -3,7 +3,8 @@ const nativeLedger=location.hostname==='appassets.androidplatform.net'&&!!window
 const shareURL=nativeLedger?'https://timerjabxjsbj.github.io/qingji-ledger-web/':new URL('./',location.href).href;
 const quarkBrowser=/Quark/i.test(navigator.userAgent);
 const oppoBrowser=/OppoBrowser|HeyTapBrowser|OPPO|ColorOS/i.test(navigator.userAgent);
-const androidDevice=/Android/i.test(navigator.userAgent)||quarkBrowser||oppoBrowser;
+const release='1.5.6';
+const apkURL=new URL('qingji.apk?v='+release,shareURL).href;
 let installEvent=null,installedHere=false;
 const chatBrowser=/MicroMessenger|\bQQ\//i.test(navigator.userAgent);
 const huaweiBrowser=/HuaweiBrowser|HUAWEI|HarmonyOS|OpenHarmony/i.test(navigator.userAgent);
@@ -32,28 +33,25 @@ function refreshUpdateInfo(){
 }
 function showInstall(){
   if(nativeLedger){
-    modal('应用更新',`<div class="stack share-card"><h3>轻记账本 · 1.5.5</h3>
+    modal('应用更新',`<div class="stack share-card"><h3>轻记账本 · ${release}</h3>
       <div id="update-status" class="note" role="status"></div><div id="update-buttons"></div>
       <p class="hint">联网时自动获取功能更新，离线也能记账。账单和图片留在本机。需要更新安装包时会提示你，先备份再覆盖安装，请勿卸载。</p>
       <textarea readonly id="share-url" rows="2">${E(shareURL)}</textarea>${btn('copy-url','复制官网地址','soft wide')}</div>`);
     refreshUpdateInfo();return;
   }
-  if(standalone()||installedHere){
-    modal('添加到桌面','<article><h3>已安装轻记账本</h3><p>可以从桌面或应用列表打开。如果桌面没有图标，请在应用列表中长按轻记账本，拖到桌面。</p></article>');
-    return;
-  }
   const huawei='<h3>鸿蒙 · 华为浏览器</h3><p>点浏览器的四点菜单「∷」。鸿蒙 5 及以上选「添加至桌面」并点 ✓。较早版本选「添加至 → 桌面」。</p>';
   const android='<h3>安卓 · Chrome</h3><p>点地址栏旁的「⋮」→「安装并创建快捷方式」或「添加到主屏幕」。选择「创建快捷方式」或「安装」，再确认。</p>';
-  const apkAllowed=!chatBrowser&&!/iPhone|iPad|OpenHarmony|HarmonyOS NEXT/i.test(navigator.userAgent)&&(!huaweiBrowser||quarkBrowser||oppoBrowser);
   const apkGuide=`<h3>${quarkBrowser?'夸克':oppoBrowser?'OPPO 浏览器':'安卓手机'}</h3><p>点上方按钮下载 qingji.apk，完成后打开浏览器的「下载」或「下载管理」，点文件并按系统提示安装。</p>`;
   const guide=chatBrowser?
     '<h3>先用系统浏览器打开 ↗</h3><p>点屏幕右上角「···」，选择「在浏览器打开」。没有这个选项时，复制下方网址，粘贴到手机浏览器地址栏。</p>':
     /iPhone|iPad/i.test(navigator.userAgent)?'<h3>Safari</h3><p>点分享 → 添加到主屏幕 → 添加。</p>':
-    apkAllowed?apkGuide:huawei;
+    huaweiBrowser?huawei:apkGuide;
   const other=chatBrowser?'<p>用夸克或 OPPO 浏览器打开后，进入「我的 → 下载安卓版」即可下载 APK。</p>'+android+huawei:huaweiBrowser?android:android+huawei;
   modal('下载与添加到桌面',`<div class="stack share-card" id="install-guide">
-    <div style="display:flex;align-items:center;gap:12px"><img style="width:54px;margin:0;border-radius:13px" src="icon192.png" alt=""><div><h3>轻记账本</h3><p class="hint">${apkAllowed?'安卓版 1.5.5 · 支持自动更新':'网页应用 · 添加快捷方式'}</p></div></div>
-    ${apkAllowed?`<a id="apk-download" class="primary wide" href="./qingji.apk?v=1.5.5" download="qingji.apk">${ico('Download',20)}下载安卓版 APK</a><p class="hint">已有账单？先在「我的」备份，再到应用里导入。网页和应用分别保存数据。</p>`:''}
+    <div style="display:flex;align-items:center;gap:12px"><img style="width:54px;margin:0;border-radius:13px" src="icon192.png" alt=""><div><h3>轻记账本 · ${release}</h3><p class="hint">APK 适用于安卓 10 及以上</p></div></div>
+    <a id="apk-download" class="primary wide" href="${E(apkURL)}" download="qingji.apk">${ico('Download',20)}下载安卓版 APK</a>
+    ${standalone()||installedHere?'<p class="hint">已安装轻记账本网页版。安卓应用与网页版分别保存账单。</p>':''}
+    <p class="hint">从网页转到应用，请先备份再导入。已装安卓版请覆盖安装，不要卸载。</p>
     <div id="install-result" role="status" class="note" ${installResult?'':'hidden'}>${E(installResult)}</div>
     <button type="button" class="soft wide" id="install-now" data-a="install-now" ${installEvent?'':'hidden'}>${ico('Smartphone',18)} 仅添加网页版到桌面</button>
     <article>${guide}</article>
@@ -108,7 +106,7 @@ function backupSettings(){
 }
 function manage(){
   const menu=(a,img,title,sub)=>btn(a,`<span class="badge mint">${ico(img,20)}</span><span class="grow"><b>${title}</b><small>${sub}</small></span>${ico('ChevronRight',18)}`,'menu-row');
-  return `<div class="profile">${cloudPanel()}${!nativeLedger&&androidDevice&&!huaweiBrowser?`<section class="box">${menu('install','Download','下载安卓版','1.5.5 · 支持自动更新 · APK')}</section>`:''}<section class="box"><h2>${biz?E(shopName||'商家账本'):'个人账本'}</h2>
+  return `<div class="profile">${!nativeLedger?`<section class="box">${menu('install','Download','下载安卓版',release+' · APK · 支持自动更新')}</section>`:''}${cloudPanel()}<section class="box"><h2>${biz?E(shopName||'商家账本'):'个人账本'}</h2>
     ${menu('profile','UserRound',E(person),biz?'默认经手人 · 编辑店铺信息':'默认记账人员 · 编辑个人信息')}
     <div class="note">${ico('HardDrive',19)}<span>${bookName()}共 ${rows.length} 笔账单、${rows.filter(r=>r.photo).length} 张图片。${account?'清理数据前请确认已同步，建议另存本地备份。':nativeLedger?'数据保存在应用内，清除应用数据或卸载前请备份。':'数据保存在当前浏览器。网站更新会保留账单，清除网站数据前请先备份。'}</span></div>
     </section><section class="box"><h2>数据管理</h2>
@@ -117,8 +115,8 @@ function manage(){
     ${menu('restore','Upload','导入备份','合并账单，保留本机已有的同编号记录')}
     ${menu('csv','FileSpreadsheet','导出表格','用 Excel 或 WPS 打开全部账单，不含图片')}
     </section>
-    <section class="box">${!nativeLedger&&androidDevice&&!huaweiBrowser?'':menu('install','Smartphone',nativeLedger?'应用更新':'下载与添加到桌面',nativeLedger?E(QingjiFiles.status()):'安装轻记账本或查看手机操作步骤')}${menu('share-app','Share2','分享轻记账本','分享二维码或网址，朋友独立记账')}${menu('help','CircleHelp','使用帮助','记账、图片识别和数据保存')}</section>
-    <p class="footnote">轻记账本 · ${cloud?'1.6':'1.5.5'} · 自动更新</p></div>`;
+    <section class="box">${nativeLedger?menu('install','Smartphone','应用更新',E(QingjiFiles.status())):''}${menu('share-app','Share2','分享轻记账本','分享二维码或网址，朋友独立记账')}${menu('help','CircleHelp','使用帮助','记账、图片识别和数据保存')}</section>
+    <p class="footnote">轻记账本 · ${release} · 自动更新</p></div>`;
 }
 function download(body,name,type){
   if(nativeLedger){
@@ -260,13 +258,14 @@ document.addEventListener('visibilitychange',async()=>{
 });
 if(!nativeLedger&&!document.getElementById('local-engine')){
   const build=document.querySelector('meta[name="qingji-build"]')?.content;
-  let target='',timer=0,busy=false,registration=null;
+    let target='',timer=0,busy=false,registration=null,installedBuild='';
   const sw=navigator.serviceWorker;
   function applyUpdate(){
     if(!target||!ready||pending||draft||document.hidden||!$('#layer').hidden||!$('#viewer').hidden||
        document.activeElement?.matches('input,textarea,select,[contenteditable]')||
        cloudStatus==='正在同步…')return;
     clearInterval(timer);
+    if(installedBuild===target){location.reload();return}
     const url=new URL(location.href);
     url.searchParams.set('v',target);
     location.replace(url.href);
@@ -282,7 +281,10 @@ if(!nativeLedger&&!document.getElementById('local-engine')){
     if(!controller)return;
     const channel=new MessageChannel();
     channel.port1.onmessage=e=>{
-      if(controller===sw.controller&&e.data!==build)checkUpdate();
+      if(controller===sw.controller&&e.data!==build){
+        installedBuild=e.data;
+        offer(e.data);
+      }
       channel.port1.close();
     };
     controller.postMessage('qingji:build',[channel.port2]);

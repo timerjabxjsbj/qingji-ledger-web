@@ -55,6 +55,10 @@ select{appearance:none;-webkit-appearance:none;background-image:linear-gradient(
 .minor.small{gap:12px;text-shadow:0 1px 3px #023528}
 .minor.small b{font-size:.94rem}
 .quick{padding:12px var(--pad) 17px}
+.quick-links{display:flex;align-items:center;gap:14px}
+.quick .line{flex-wrap:wrap}
+.quick-links .link{gap:4px}
+@media(max-width:360px){.quick-links{gap:10px}.quick-links .link{font-size:.84rem}}
 .link,.back{color:var(--green);font-weight:550;font-size:.9rem;min-height:42px}
 .quick-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));margin:7px -10px 0}
 .quick-btn,.category-grid button{flex-direction:column;gap:7px;font-size:.89rem;border-radius:13px}
