@@ -23,7 +23,7 @@ window.addEventListener('appinstalled',()=>{
 });
 function showInstall(){
   if(nativeLedger){
-    modal('安卓应用',`<article><h3>轻记账本 · 1.5.2</h3><p>本机离线版。账单保存在应用中，卸载前请先备份。更新请用手机浏览器打开下方网址，下载新版后覆盖安装。</p></article><div class="stack share-card"><textarea readonly id="share-url" rows="2">${E(shareURL)}</textarea>${btn('copy-url','复制官网地址','primary wide')}</div>`);return;
+    modal('安卓应用',`<article><h3>轻记账本 · 1.5.3</h3><p>本机离线版。账单保存在应用中，卸载前请先备份。更新请用手机浏览器打开下方网址，下载新版后覆盖安装。</p></article><div class="stack share-card"><textarea readonly id="share-url" rows="2">${E(shareURL)}</textarea>${btn('copy-url','复制官网地址','primary wide')}</div>`);return;
   }
   if(standalone()||installedHere){
     modal('添加到桌面','<article><h3>已安装轻记账本</h3><p>可以从桌面或应用列表打开。如果桌面没有图标，请在应用列表中长按轻记账本，拖到桌面。</p></article>');
@@ -105,7 +105,7 @@ function manage(){
     ${menu('csv','FileSpreadsheet','导出表格','用 Excel 或 WPS 打开全部账单，不含图片')}
     </section>
     <section class="box">${!nativeLedger&&androidDevice&&!huaweiBrowser?'':menu('install','Smartphone',nativeLedger?'关于安卓版':'下载与添加到桌面',nativeLedger?'查看版本与更新方式':'安装轻记账本或查看手机操作步骤')}${menu('share-app','Share2','分享轻记账本','分享二维码或网址，朋友独立记账')}${menu('help','CircleHelp','使用帮助','记账、图片识别和数据保存')}</section>
-    <p class="footnote">轻记账本 · ${cloud?'1.6':'1.5.2'} · ${nativeLedger?'安卓离线版':'自动检查更新'}</p></div>`;
+    <p class="footnote">轻记账本 · ${cloud?'1.6':'1.5.3'} · ${nativeLedger?'安卓离线版':'自动更新'}</p></div>`;
 }
 function download(body,name,type){
   if(nativeLedger){
@@ -242,23 +242,67 @@ document.addEventListener('visibilitychange',async()=>{
     if(page==='search')refreshSearch();else render();
   }catch(e){fail(e)}
 });
-if(!nativeLedger&&'serviceWorker'in navigator&&location.protocol==='https:'&&!document.getElementById('local-engine')){
-  navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(registration=>{
-    let checked=Date.now();
-    function checkUpdate(){
-      if(!navigator.onLine||document.hidden||Date.now()-checked<300000)return;
-      checked=Date.now();
-      registration.update().catch(()=>{});
-    }
-    document.addEventListener('visibilitychange',checkUpdate);
-    setInterval(checkUpdate,300000);
-    let previous=navigator.serviceWorker.controller;
-    navigator.serviceWorker.addEventListener('controllerchange',()=>{
-      if(previous)toast('新版已就绪，保存后重新打开即可使用',6000);
-      previous=navigator.serviceWorker.controller;
-    });
-  }).catch(()=>{});
+if(!nativeLedger&&!document.getElementById('local-engine')){
+  const build=document.querySelector('meta[name="qingji-build"]')?.content;
+  let target='',timer=0,busy=false,registration=null;
+  const sw=navigator.serviceWorker;
+  function applyUpdate(){
+    if(!target||!ready||pending||draft||document.hidden||!$('#layer').hidden||!$('#viewer').hidden||
+       document.activeElement?.matches('input,textarea,select,[contenteditable]')||
+       cloudStatus==='正在同步…')return;
+    clearInterval(timer);
+    const url=new URL(location.href);
+    url.searchParams.set('qj_update',target);
+    location.replace(url.href);
+  }
+  function offer(version){
+    if(!build||!version||version===build||!/^[0-9a-f]{16}$/.test(version))return;
+    target=version;
+    if(!timer)timer=setInterval(applyUpdate,600);
+    applyUpdate();
+  }
+  function inspectWorker(){
+    const controller=sw?.controller;
+    if(!controller)return;
+    const channel=new MessageChannel();
+    channel.port1.onmessage=e=>{
+      if(controller===sw.controller)offer(e.data);
+      channel.port1.close();
+    };
+    controller.postMessage('qingji:build',[channel.port2]);
+    setTimeout(()=>channel.port1.close(),5000);
+  }
+  async function checkUpdate(){
+    if(busy||document.hidden||!navigator.onLine)return;
+    busy=true;
+    try{
+      if(registration){
+        await registration.update();
+        inspectWorker();
+      }else if(!sw?.controller){
+        const res=await fetch('./index.html?check='+Date.now(),{cache:'no-store'});
+        if(res.ok)offer((await res.text()).match(/name="qingji-build" content="([0-9a-f]+)"/)?.[1]);
+      }
+    }catch(_){/* No network. Keep the installed version. */}
+    finally{busy=false}
+  }
+  const current=new URL(location.href);
+  if(current.searchParams.has('qj_update')){
+    current.searchParams.delete('qj_update');
+    history.replaceState(history.state,'',current.href);
+  }
+  if(sw&&window.isSecureContext){
+    sw.addEventListener('controllerchange',inspectWorker);
+    sw.register('./sw.js',{updateViaCache:'none'}).then(reg=>{
+      registration=reg;inspectWorker();checkUpdate();
+    }).catch(checkUpdate);
+  }else checkUpdate();
+  window.addEventListener('online',checkUpdate);
+  window.addEventListener('pageshow',e=>{if(e.persisted)checkUpdate()});
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden){applyUpdate();checkUpdate()}});
+  setInterval(checkUpdate,300000);
 }
+
 let initialBook='personal';try{initialBook=localStorage.getItem('qingji.mode')||initialBook}catch(_){}
 const requestedBook=new URLSearchParams(location.search).get('book');
 if(['personal','shop'].includes(requestedBook))initialBook=requestedBook;
