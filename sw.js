@@ -1,5 +1,5 @@
 'use strict';
-const build='cf2c124c64a1588c';
+const build='1ba5c3828c839782';
 const scope=self.registration.scope;
 const prefix='qingji-'+scope+'-';
 const cacheKey=prefix+build;

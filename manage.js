@@ -21,9 +21,22 @@ window.addEventListener('appinstalled',()=>{
   if($('#install-guide'))showInstall();
   toast('安装已完成，请在应用列表或桌面查找轻记账本');
 });
+function refreshUpdateInfo(){
+  if(!nativeLedger)return;
+  const controls=$('#update-buttons');
+  if(!controls)return;
+  $('#update-status').textContent=QingjiFiles.status();
+  controls.innerHTML=QingjiFiles.needsApk()?btn('update-apk','打开浏览器下载新版 APK','primary wide'):
+    QingjiFiles.staged()?btn('update-apply','立即使用新版','primary wide'):
+    btn('update-check','检查更新','primary wide');
+}
 function showInstall(){
   if(nativeLedger){
-    modal('安卓应用',`<article><h3>轻记账本 · 1.5.3</h3><p>本机离线版。账单保存在应用中，卸载前请先备份。更新请用手机浏览器打开下方网址，下载新版后覆盖安装。</p></article><div class="stack share-card"><textarea readonly id="share-url" rows="2">${E(shareURL)}</textarea>${btn('copy-url','复制官网地址','primary wide')}</div>`);return;
+    modal('应用更新',`<div class="stack share-card"><h3>轻记账本 · 1.5.4</h3>
+      <div id="update-status" class="note" role="status"></div><div id="update-buttons"></div>
+      <p class="hint">联网时自动获取功能更新，离线也能记账。账单和图片留在本机。需要更新安装包时会提示你，先备份再覆盖安装，请勿卸载。</p>
+      <textarea readonly id="share-url" rows="2">${E(shareURL)}</textarea>${btn('copy-url','复制官网地址','soft wide')}</div>`);
+    refreshUpdateInfo();return;
   }
   if(standalone()||installedHere){
     modal('添加到桌面','<article><h3>已安装轻记账本</h3><p>可以从桌面或应用列表打开。如果桌面没有图标，请在应用列表中长按轻记账本，拖到桌面。</p></article>');
@@ -104,8 +117,8 @@ function manage(){
     ${menu('restore','Upload','导入备份','合并账单，保留本机已有的同编号记录')}
     ${menu('csv','FileSpreadsheet','导出表格','用 Excel 或 WPS 打开全部账单，不含图片')}
     </section>
-    <section class="box">${!nativeLedger&&androidDevice&&!huaweiBrowser?'':menu('install','Smartphone',nativeLedger?'关于安卓版':'下载与添加到桌面',nativeLedger?'查看版本与更新方式':'安装轻记账本或查看手机操作步骤')}${menu('share-app','Share2','分享轻记账本','分享二维码或网址，朋友独立记账')}${menu('help','CircleHelp','使用帮助','记账、图片识别和数据保存')}</section>
-    <p class="footnote">轻记账本 · ${cloud?'1.6':'1.5.3'} · ${nativeLedger?'安卓离线版':'自动更新'}</p></div>`;
+    <section class="box">${!nativeLedger&&androidDevice&&!huaweiBrowser?'':menu('install','Smartphone',nativeLedger?'应用更新':'下载与添加到桌面',nativeLedger?E(QingjiFiles.status()):'安装轻记账本或查看手机操作步骤')}${menu('share-app','Share2','分享轻记账本','分享二维码或网址，朋友独立记账')}${menu('help','CircleHelp','使用帮助','记账、图片识别和数据保存')}</section>
+    <p class="footnote">轻记账本 · ${cloud?'1.6':'1.5.4'} · 自动更新</p></div>`;
 }
 function download(body,name,type){
   if(nativeLedger){
@@ -135,6 +148,9 @@ async function manageAction(a,v){
       break;
     }
     case 'install':showInstall();break;
+    case 'update-check':if(nativeLedger){$('#update-status').textContent='正在检查更新…';QingjiFiles.check()}break;
+    case 'update-apply':if(nativeLedger&&!pending&&!draft)QingjiFiles.apply();break;
+    case 'update-apk':if(nativeLedger)QingjiFiles.download();break;
     case 'install-now':{
       const promptEvent=installEvent;
       if(!promptEvent){showInstall();break}
