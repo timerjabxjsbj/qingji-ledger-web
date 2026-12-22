@@ -37,6 +37,7 @@ function openBook(book,owner=''){
   }
   const remove=id=>run(['bills','images','prefs'],true,(b,i,p)=>{b.delete(id);i.delete(id);mark(p,id)});
   const all=()=>run(['bills'],false,b=>b.getAll());
+  const count=()=>run(['bills'],false,b=>b.count());
   const picture=id=>run(['images'],false,i=>i.get(id));
   const set=(k,v)=>run(['prefs'],true,p=>{
     if(k==='profile')mark(p,'@profile');
@@ -114,7 +115,7 @@ function openBook(book,owner=''){
       }
     });
   }
-  return {save,remove,all,picture,set,get,merge,backup,unpack,dirty,outgoing,ack,receive};
+  return {save,remove,all,count,picture,set,get,merge,backup,unpack,dirty,outgoing,ack,receive};
 }
 const guestBooks={personal:openBook('personal'),shop:openBook('shop')};
 let databases=guestBooks;

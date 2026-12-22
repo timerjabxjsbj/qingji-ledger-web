@@ -3,7 +3,7 @@ const nativeLedger=location.hostname==='appassets.androidplatform.net'&&!!window
 const shareURL=nativeLedger?'https://timerjabxjsbj.github.io/qingji-ledger-web/':new URL('./',location.href).href;
 const quarkBrowser=/Quark/i.test(navigator.userAgent);
 const oppoBrowser=/OppoBrowser|HeyTapBrowser|OPPO|ColorOS/i.test(navigator.userAgent);
-const release='1.5.6';
+const release='1.5.7';
 const apkURL=new URL('qingji.apk?v='+release,shareURL).href;
 let installEvent=null,installedHere=false;
 const chatBrowser=/MicroMessenger|\bQQ\//i.test(navigator.userAgent);
@@ -256,19 +256,31 @@ document.addEventListener('visibilitychange',async()=>{
     if(page==='search')refreshSearch();else render();
   }catch(e){fail(e)}
 });
+const repairing=window.qingjiRepair===true;
+let repairState='正在检查原网址…',repairCounts='';
+function showRepair(state){
+  if(!repairing)return;
+  if(state)repairState=state;
+  const box=$('#repair-info');
+  box.hidden=false;
+  box.textContent='轻记账本 '+release+' · '+repairState+repairCounts;
+}
 if(!nativeLedger&&!document.getElementById('local-engine')){
   const build=document.querySelector('meta[name="qingji-build"]')?.content;
-    let target='',timer=0,busy=false,registration=null,installedBuild='';
-  const sw=navigator.serviceWorker;
+  let target='',timer=0,busy=false,registration=null,installedBuild='';
+  let sw;
+  try{sw=navigator.serviceWorker}catch(_){}
+  if(repairing){
+    history.replaceState(null,'',shareURL);
+    showRepair();
+  }
   function applyUpdate(){
     if(!target||!ready||pending||draft||document.hidden||!$('#layer').hidden||!$('#viewer').hidden||
        document.activeElement?.matches('input,textarea,select,[contenteditable]')||
        cloudStatus==='正在同步…')return;
     clearInterval(timer);
     if(installedBuild===target){location.reload();return}
-    const url=new URL(location.href);
-    url.searchParams.set('v',target);
-    location.replace(url.href);
+    location.replace('./repair.html?build='+target);
   }
   function offer(version){
     if(!build||!version||version===build||!/^[0-9a-f]{16}$/.test(version))return;
@@ -294,12 +306,17 @@ if(!nativeLedger&&!document.getElementById('local-engine')){
     if(busy||document.hidden||!navigator.onLine)return;
     busy=true;
     try{
-      if(registration)registration.update().catch(()=>{});
+      if(registration&&!registration.installing&&!registration.waiting&&registration.active?.state==='activated'){
+        registration.update().catch(()=>{});
+      }
       const abort=new AbortController();
       const timeout=setTimeout(()=>abort.abort(),15000);
       try{
-        const res=await fetch('./index.html?v=check-'+Date.now(),{cache:'no-store',signal:abort.signal});
-        if(res.ok&&!res.redirected)offer((await res.text()).match(/name="qingji-build" content="([0-9a-f]+)"/)?.[1]);
+        const res=await fetch('./web-release.json?t='+Date.now(),{cache:'no-store',signal:abort.signal});
+        if(res.ok&&!res.redirected){
+          const info=await res.json();
+          if(/^\d+\.\d+\.\d+$/.test(info.version)&&info.version.localeCompare(release,'en',{numeric:true})>0)offer(info.build);
+        }
       }finally{clearTimeout(timeout)}
     }catch(_){/* No network. Keep the installed version. */}
     finally{busy=false}
@@ -310,14 +327,36 @@ if(!nativeLedger&&!document.getElementById('local-engine')){
     current.searchParams.delete('qj_update');
     history.replaceState(history.state,'',current.href);
   }
+  async function verifyRepair(){
+    if(!repairing)return;
+    try{
+      const res=await fetch(shareURL,{cache:'no-store'});
+      if(res.ok&&(await res.text()).includes('name="qingji-build" content="'+build+'"')){
+        showRepair('原网址已验证');
+        return;
+      }
+    }catch(_){}
+    showRepair('当前已打开新版，尚未确认原网址更新。请保留数据并备份。');
+  }
   if(sw&&window.isSecureContext){
     sw.addEventListener('controllerchange',inspectWorker);
+    sw.addEventListener('message',event=>{
+      if(event.source===sw.controller&&event.data?.type==='qingji:ready'){
+        installedBuild=event.data.build;
+        offer(installedBuild);
+      }
+    });
+    if(repairing)sw.addEventListener('controllerchange',verifyRepair);
     checkUpdate();
-    sw.register('./sw.js',{updateViaCache:'none'}).then(reg=>{
+    const useRepairWorker=repairing||sw.controller?.scriptURL.includes('/ledger-worker.js');
+    sw.register(useRepairWorker?'./ledger-worker.js':'./sw.js',{scope:'./',updateViaCache:'none'}).then(reg=>{
       registration=reg;
+      // register() already schedules the first check.
+      if(repairing&&!reg.installing&&!reg.waiting)verifyRepair();
       sw.ready.then(()=>fetch('./engine.js',{cache:'no-store'})).catch(()=>{});
-    }).catch(checkUpdate);
-  }else checkUpdate();
+    }).catch(verifyRepair);
+    if(repairing)setTimeout(verifyRepair,15000);
+  }else {checkUpdate();verifyRepair()}
   window.addEventListener('online',checkUpdate);
   window.addEventListener('pageshow',e=>{if(e.persisted)checkUpdate()});
   document.addEventListener('visibilitychange',()=>{if(!document.hidden){applyUpdate();checkUpdate()}});
@@ -327,5 +366,12 @@ if(!nativeLedger&&!document.getElementById('local-engine')){
 let initialBook='personal';try{initialBook=localStorage.getItem('qingji.mode')||initialBook}catch(_){}
 const requestedBook=new URLSearchParams(location.search).get('book');
 if(['personal','shop'].includes(requestedBook))initialBook=requestedBook;
-startLedger(initialBook);
+startLedger(initialBook).then(async()=>{
+  if(!repairing||!ready)return;
+  try{
+    const [personal,shop]=await Promise.all([databases.personal.count(),databases.shop.count()]);
+    repairCounts=personal+shop?'。本机个人账 '+personal+' 笔，商家账 '+shop+' 笔。':'。这里未查到账单，请确认正在使用原来记账的浏览器。';
+    showRepair();
+  }catch(_){showRepair('无法统计本机账单，请检查存储权限')}
+});
 
