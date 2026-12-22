@@ -32,7 +32,7 @@ function refreshUpdateInfo(){
 }
 function showInstall(){
   if(nativeLedger){
-    modal('应用更新',`<div class="stack share-card"><h3>轻记账本 · 1.5.4</h3>
+    modal('应用更新',`<div class="stack share-card"><h3>轻记账本 · 1.5.5</h3>
       <div id="update-status" class="note" role="status"></div><div id="update-buttons"></div>
       <p class="hint">联网时自动获取功能更新，离线也能记账。账单和图片留在本机。需要更新安装包时会提示你，先备份再覆盖安装，请勿卸载。</p>
       <textarea readonly id="share-url" rows="2">${E(shareURL)}</textarea>${btn('copy-url','复制官网地址','soft wide')}</div>`);
@@ -52,8 +52,8 @@ function showInstall(){
     apkAllowed?apkGuide:huawei;
   const other=chatBrowser?'<p>用夸克或 OPPO 浏览器打开后，进入「我的 → 下载安卓版」即可下载 APK。</p>'+android+huawei:huaweiBrowser?android:android+huawei;
   modal('下载与添加到桌面',`<div class="stack share-card" id="install-guide">
-    <div style="display:flex;align-items:center;gap:12px"><img style="width:54px;margin:0;border-radius:13px" src="icon192.png" alt=""><div><h3>轻记账本</h3><p class="hint">${apkAllowed?'安卓离线版 · Android 10 及以上':'网页应用 · 添加快捷方式'}</p></div></div>
-    ${apkAllowed?`<a id="apk-download" class="primary wide" href="./qingji.apk" download="qingji.apk">${ico('Download',20)}下载安卓版 APK</a><p class="hint">已有账单？先在「我的」备份，再到应用里导入。网页和应用分别保存数据。</p>`:''}
+    <div style="display:flex;align-items:center;gap:12px"><img style="width:54px;margin:0;border-radius:13px" src="icon192.png" alt=""><div><h3>轻记账本</h3><p class="hint">${apkAllowed?'安卓版 1.5.5 · 支持自动更新':'网页应用 · 添加快捷方式'}</p></div></div>
+    ${apkAllowed?`<a id="apk-download" class="primary wide" href="./qingji.apk?v=1.5.5" download="qingji.apk">${ico('Download',20)}下载安卓版 APK</a><p class="hint">已有账单？先在「我的」备份，再到应用里导入。网页和应用分别保存数据。</p>`:''}
     <div id="install-result" role="status" class="note" ${installResult?'':'hidden'}>${E(installResult)}</div>
     <button type="button" class="soft wide" id="install-now" data-a="install-now" ${installEvent?'':'hidden'}>${ico('Smartphone',18)} 仅添加网页版到桌面</button>
     <article>${guide}</article>
@@ -108,7 +108,7 @@ function backupSettings(){
 }
 function manage(){
   const menu=(a,img,title,sub)=>btn(a,`<span class="badge mint">${ico(img,20)}</span><span class="grow"><b>${title}</b><small>${sub}</small></span>${ico('ChevronRight',18)}`,'menu-row');
-  return `<div class="profile">${cloudPanel()}${!nativeLedger&&androidDevice&&!huaweiBrowser?`<section class="box">${menu('install','Download','下载安卓版','夸克、OPPO 浏览器等均可访问 · APK')}</section>`:''}<section class="box"><h2>${biz?E(shopName||'商家账本'):'个人账本'}</h2>
+  return `<div class="profile">${cloudPanel()}${!nativeLedger&&androidDevice&&!huaweiBrowser?`<section class="box">${menu('install','Download','下载安卓版','1.5.5 · 支持自动更新 · APK')}</section>`:''}<section class="box"><h2>${biz?E(shopName||'商家账本'):'个人账本'}</h2>
     ${menu('profile','UserRound',E(person),biz?'默认经手人 · 编辑店铺信息':'默认记账人员 · 编辑个人信息')}
     <div class="note">${ico('HardDrive',19)}<span>${bookName()}共 ${rows.length} 笔账单、${rows.filter(r=>r.photo).length} 张图片。${account?'清理数据前请确认已同步，建议另存本地备份。':nativeLedger?'数据保存在应用内，清除应用数据或卸载前请备份。':'数据保存在当前浏览器。网站更新会保留账单，清除网站数据前请先备份。'}</span></div>
     </section><section class="box"><h2>数据管理</h2>
@@ -118,7 +118,7 @@ function manage(){
     ${menu('csv','FileSpreadsheet','导出表格','用 Excel 或 WPS 打开全部账单，不含图片')}
     </section>
     <section class="box">${!nativeLedger&&androidDevice&&!huaweiBrowser?'':menu('install','Smartphone',nativeLedger?'应用更新':'下载与添加到桌面',nativeLedger?E(QingjiFiles.status()):'安装轻记账本或查看手机操作步骤')}${menu('share-app','Share2','分享轻记账本','分享二维码或网址，朋友独立记账')}${menu('help','CircleHelp','使用帮助','记账、图片识别和数据保存')}</section>
-    <p class="footnote">轻记账本 · ${cloud?'1.6':'1.5.4'} · 自动更新</p></div>`;
+    <p class="footnote">轻记账本 · ${cloud?'1.6':'1.5.5'} · 自动更新</p></div>`;
 }
 function download(body,name,type){
   if(nativeLedger){
@@ -268,7 +268,7 @@ if(!nativeLedger&&!document.getElementById('local-engine')){
        cloudStatus==='正在同步…')return;
     clearInterval(timer);
     const url=new URL(location.href);
-    url.searchParams.set('qj_update',target);
+    url.searchParams.set('v',target);
     location.replace(url.href);
   }
   function offer(version){
@@ -282,7 +282,7 @@ if(!nativeLedger&&!document.getElementById('local-engine')){
     if(!controller)return;
     const channel=new MessageChannel();
     channel.port1.onmessage=e=>{
-      if(controller===sw.controller)offer(e.data);
+      if(controller===sw.controller&&e.data!==build)checkUpdate();
       channel.port1.close();
     };
     controller.postMessage('qingji:build',[channel.port2]);
@@ -292,25 +292,28 @@ if(!nativeLedger&&!document.getElementById('local-engine')){
     if(busy||document.hidden||!navigator.onLine)return;
     busy=true;
     try{
-      if(registration){
-        await registration.update();
-        inspectWorker();
-      }else if(!sw?.controller){
-        const res=await fetch('./index.html?check='+Date.now(),{cache:'no-store'});
-        if(res.ok)offer((await res.text()).match(/name="qingji-build" content="([0-9a-f]+)"/)?.[1]);
-      }
+      if(registration)registration.update().catch(()=>{});
+      const abort=new AbortController();
+      const timeout=setTimeout(()=>abort.abort(),15000);
+      try{
+        const res=await fetch('./index.html?v=check-'+Date.now(),{cache:'no-store',signal:abort.signal});
+        if(res.ok&&!res.redirected)offer((await res.text()).match(/name="qingji-build" content="([0-9a-f]+)"/)?.[1]);
+      }finally{clearTimeout(timeout)}
     }catch(_){/* No network. Keep the installed version. */}
     finally{busy=false}
   }
   const current=new URL(location.href);
-  if(current.searchParams.has('qj_update')){
+  if(current.searchParams.has('qj_update')||current.searchParams.has('v')){
+    current.searchParams.delete('v');
     current.searchParams.delete('qj_update');
     history.replaceState(history.state,'',current.href);
   }
   if(sw&&window.isSecureContext){
     sw.addEventListener('controllerchange',inspectWorker);
+    checkUpdate();
     sw.register('./sw.js',{updateViaCache:'none'}).then(reg=>{
-      registration=reg;inspectWorker();checkUpdate();
+      registration=reg;
+      sw.ready.then(()=>fetch('./engine.js',{cache:'no-store'})).catch(()=>{});
     }).catch(checkUpdate);
   }else checkUpdate();
   window.addEventListener('online',checkUpdate);
