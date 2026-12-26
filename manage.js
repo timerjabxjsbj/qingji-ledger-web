@@ -3,7 +3,7 @@ const nativeLedger=location.hostname==='appassets.androidplatform.net'&&!!window
 const shareURL=nativeLedger?'https://timerjabxjsbj.github.io/qingji-ledger-web/':new URL('./',location.href).href;
 const quarkBrowser=/Quark/i.test(navigator.userAgent);
 const oppoBrowser=/OppoBrowser|HeyTapBrowser|OPPO|ColorOS/i.test(navigator.userAgent);
-const release='1.5.8';
+const release='1.5.9';
 let checkWeb=null,webStatus='联网后自动检查';
 function updateLabel(text){
   webStatus=text;
@@ -149,7 +149,7 @@ async function restoreBoth(data){
 }
 function manage(){
   const menu=(a,img,title,sub)=>btn(a,`<span class="badge mint">${ico(img,20)}</span><span class="grow"><b>${title}</b><small>${sub}</small></span>${ico('ChevronRight',18)}`,'menu-row');
-  return `<div class="profile">${!nativeLedger?`<section class="box">${menu('install','Download','下载安卓版',release+' · APK · 支持自动更新')}</section>`:''}${cloudPanel()}<section class="box"><h2>${biz?E(shopName||'商家账本'):'个人账本'}</h2>
+  return `<div class="profile">${cloudPanel()}${!nativeLedger?`<section class="box">${menu('install','Download','下载安卓版',release+' · APK · 支持自动更新')}</section>`:''}<section class="box"><h2>${biz?E(shopName||'商家账本'):'个人账本'}</h2>
     ${menu('profile','UserRound',E(person),biz?'默认经手人 · 编辑店铺信息':'默认记账人员 · 编辑个人信息')}
     <div class="note">${ico('HardDrive',19)}<span>${bookName()}共 ${rows.length} 笔账单、${rows.filter(r=>r.photo).length} 张图片。${account?'清理数据前请确认已同步，建议另存本地备份。':nativeLedger?'数据保存在应用内，清除应用数据或卸载前请备份。':'数据保存在当前浏览器。网站更新会保留账单，清除网站数据前请先备份。'}</span></div>
     </section><section class="box"><h2>数据管理</h2>

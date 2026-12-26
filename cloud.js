@@ -1,7 +1,11 @@
 'use strict';
 // Only publishable client configuration belongs here.
-const cloudURL='',cloudKey='';
-const cloud=cloudURL&&cloudKey?supabase.createClient(cloudURL,cloudKey,{
+const cloudURL='https://obuuycrzwkyfurjgycaw.supabase.co',cloudKey='sb_publishable_GgFPQqP923TP2rBt-Ccliw_EJOxt_3O';
+const cloud=cloudURL&&cloudKey&&location.hostname!=='appassets.androidplatform.net'&&window.supabase?supabase.createClient(cloudURL,cloudKey,{
+  global:{fetch:(url,init={})=>{
+    const abort=new AbortController(),timer=setTimeout(()=>abort.abort(),20000);
+    return fetch(url,{...init,signal:init.signal||abort.signal}).finally(()=>clearTimeout(timer));
+  }},
   auth:{persistSession:true,autoRefreshToken:true,storageKey:'qingji.auth.v1',flowType:'pkce'}
 }):null;
 let account=null,cloudStatus='游客模式 · 账单只保存在本机';
@@ -16,6 +20,7 @@ function cloudPanel(){
   if(!cloud)return '';
   return `<section class="box"><h2>${account?E(account.email):'账号与云备份'}</h2>
   <p id="cloud-status" class="hint" role="status">${E(cloudStatus)}</p>
+  <p class="hint">${account?'个人和商家账本会自动同步。旧账仍在游客模式，首次使用可点下方导入。':'可直接在本机记账。换手机前请登录并导入游客账单，确认已同步。'}</p>
   <div class="stack" style="margin-top:12px">${account?
     btn('cloud-sync','立即同步两个账本','primary wide')+
     btn('cloud-import','导入本机游客账单','soft wide')+
@@ -27,6 +32,7 @@ function authForm(mode){
   const reset=mode==='reset',recover=mode==='recover',register=mode==='register';
   const title={login:'邮箱登录',register:'注册账号',reset:'设置新密码',recover:'找回密码'}[mode];
   modal(title,`<form id="account-form" class="stack">
+    ${register||recover?'<p class="note">目前验证邮件仅支持项目成员邮箱。请在当前浏览器中打开验证链接。其他用户请先用游客模式并备份。</p>':''}
     ${reset?'':'<label>邮箱<input name="email" type="email" autocomplete="email" required placeholder="name@example.com"></label>'}
     ${recover?'':`<label>密码<input name="password" type="password" autocomplete="${mode==='login'?'current-password':'new-password'}" minlength="${mode==='login'?1:8}" required placeholder="至少 8 位"></label>`}
     <p class="hint">${recover?'请在本浏览器打开邮件里的重置链接。':'登录后将保持登录。账号内的账单、图片和个人或店铺信息会自动上传至 Supabase。游客账单需另行导入。请勿在公用设备上保持登录。'}</p>
@@ -51,7 +57,9 @@ function authForm(mode){
       await enterAccount(data.user);
     }catch(err){
       const field=$('#auth-error');
-      if(field)field.textContent=err.status===429?'操作过于频繁，请稍后重试':mode==='login'?'登录未成功，请核对邮箱、密码、邮箱验证及网络。':'操作未成功，请检查网络、邮箱及密码要求。';
+      if(field)field.textContent=err.status===429?'邮件或登录请求过于频繁，请稍后重试':
+        /email_address_not_authorized|unexpected_failure/.test(err.code||'')?'验证邮件暂时无法发送，请先用游客模式记账并备份。':
+        mode==='login'?'登录未成功，请核对邮箱、密码、邮箱验证及网络。':'操作未成功，请检查网络、邮箱及密码要求。';
     }finally{pending=false}
   };
 }
@@ -122,7 +130,10 @@ async function enterAccount(user){
   await syncCloud(true);
   await switchBook(book);
   if(rows.length){month=rows[0].when.slice(0,7);render()}
-  toast(cloudStatus,4000);
+  if(page==='home'&&!rows.length&&cloudStatus.startsWith('已同步')&&
+     (await guestBooks.personal.count()||await guestBooks.shop.count())){
+    go('me');toast('原账单仍在游客账本，点「导入本机游客账单」可合并',6000);
+  }else toast(cloudStatus,4000);
 }
 async function cloudAction(a){
   if(!cloud)return;
@@ -139,11 +150,13 @@ async function cloudAction(a){
       location.replace(shareURL);return;
     }
     if(a==='cloud-import'){
-      if(!confirm('将本浏览器的个人和商家游客账单及图片合并到 '+account.email+' 并上传？原游客记录会保留。'))return;
+      if(!confirm('将本浏览器的个人和商家游客账单、图片及缺少的资料合并到 '+account.email+' 并上传？原游客记录会保留。'))return;
       for(const k of ['personal','shop']){
         const guest=guestBooks[k];
         const text=await guest.backup(await guest.all());
         await databases[k].merge(databases[k].unpack(text));
+        const profile=await guest.get('profile');
+        if(profile&&!await databases[k].get('profile'))await databases[k].set('profile',profile);
       }
     }
     await syncCloud(true);await boot();
