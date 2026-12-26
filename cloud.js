@@ -174,6 +174,17 @@ if(cloud){
   cloud.auth.onAuthStateChange((event,session)=>{
     if(cloudReady&&account&&(!session||session.user.id!==account.id))location.replace(shareURL);
   });
-  window.addEventListener('online',()=>syncCloud());
-  setInterval(()=>{if(account&&navigator.onLine&&!document.hidden&&!pending&&cloudStatus.startsWith('同步未完成'))syncCloud()},60000);
+  async function refreshAccount(){
+    if(!account||!ready||pending||draft||document.hidden||!navigator.onLine||
+       !$('#layer').hidden||!$('#viewer').hidden||cloudStatus==='正在同步…')return;
+    const current=account.id;
+    await syncCloud(true);
+    if(account?.id!==current||pending||draft||!$('#layer').hidden||document.hidden||
+       document.activeElement?.matches('input,textarea,select'))return;
+    pending=true;
+    try{await boot()}finally{pending=false}
+  }
+  window.addEventListener('online',refreshAccount);
+  document.addEventListener('visibilitychange',refreshAccount);
+  setInterval(()=>{if(cloudStatus.startsWith('同步未完成')||cloudStatus.startsWith('仍有待上传'))refreshAccount()},60000);
 }

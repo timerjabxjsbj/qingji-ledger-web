@@ -3,7 +3,13 @@ const nativeLedger=location.hostname==='appassets.androidplatform.net'&&!!window
 const shareURL=nativeLedger?'https://timerjabxjsbj.github.io/qingji-ledger-web/':new URL('./',location.href).href;
 const quarkBrowser=/Quark/i.test(navigator.userAgent);
 const oppoBrowser=/OppoBrowser|HeyTapBrowser|OPPO|ColorOS/i.test(navigator.userAgent);
-const release='1.5.7';
+const release='1.5.8';
+let checkWeb=null,webStatus='联网后自动检查';
+function updateLabel(text){
+  webStatus=text;
+  const label=$('#web-version small');
+  if(label)label.textContent=text;
+}
 const apkURL=new URL('qingji.apk?v='+release,shareURL).href;
 let installEvent=null,installedHere=false;
 const chatBrowser=/MicroMessenger|\bQQ\//i.test(navigator.userAgent);
@@ -104,18 +110,58 @@ function backupSettings(){
     <p class="hint">开启时有账单会先下载一份。每天一次只包含首次改账时的数据。个人、商家需分别开启。本地文件请用「导入备份」恢复。</p>
   </div>`);
 }
+async function backupBoth(){
+  if(!confirm('将个人、商家账本的账单、图片和资料保存为一个未加密 JSON 文件。请妥善保管，继续吗？'))return;
+  pending=true;
+  try{
+    const books={};
+    for(const key of ['personal','shop']){
+      const db=databases[key];
+      books[key]=JSON.parse(await db.backup(await db.all()));
+      books[key].profile=await db.get('profile')||null;
+    }
+    const data=JSON.stringify({app:'qingji',v:2,books});
+    download(data,'轻记-双账本-'+today()+'-'+Date.now()+'.json','application/json');
+  }catch(_){toast('双账本备份未完成，请分别备份并核对文件',5000)}
+  finally{pending=false}
+}
+async function restoreBoth(data){
+  const sets=[];
+  for(const key of ['personal','shop']){
+    const part=data.books?.[key],db=databases[key];
+    if(part?.book!==key)throw Error('bad-book');
+    const entries=db.unpack(JSON.stringify(part)),profile=part.profile;
+    if(profile!==null&&!['name','phone','store'].every(k=>typeof profile?.[k]==='string'&&profile[k].length<=64))throw Error('bad-profile');
+    sets.push({db,entries,profile});
+  }
+  if(!confirm('个人 '+sets[0].entries.length+' 笔，商家 '+sets[1].entries.length+' 笔。保留已有资料和同编号账单，确认合并两个账本吗？'+(account?'将同步到当前账号。':'')))return;
+  let added=0;
+  try{
+    for(const {db,entries,profile} of sets){
+      added+=await db.merge(entries);
+      if(profile&&!await db.get('profile'))await db.set('profile',{name:profile.name,phone:profile.phone,store:profile.store});
+    }
+    await boot();
+    if(rows.length)month=rows[0].when.slice(0,7);
+    clearFilters();go('home');void syncCloud();
+    toast('双账本新增 '+added+' 笔，跳过 '+(sets[0].entries.length+sets[1].entries.length-added)+' 笔',4500);
+  }catch(_){await boot();toast('未全部导入，请保留备份并检查剩余空间。再次导入会跳过已有记录。',6000)}
+}
 function manage(){
   const menu=(a,img,title,sub)=>btn(a,`<span class="badge mint">${ico(img,20)}</span><span class="grow"><b>${title}</b><small>${sub}</small></span>${ico('ChevronRight',18)}`,'menu-row');
   return `<div class="profile">${!nativeLedger?`<section class="box">${menu('install','Download','下载安卓版',release+' · APK · 支持自动更新')}</section>`:''}${cloudPanel()}<section class="box"><h2>${biz?E(shopName||'商家账本'):'个人账本'}</h2>
     ${menu('profile','UserRound',E(person),biz?'默认经手人 · 编辑店铺信息':'默认记账人员 · 编辑个人信息')}
     <div class="note">${ico('HardDrive',19)}<span>${bookName()}共 ${rows.length} 笔账单、${rows.filter(r=>r.photo).length} 张图片。${account?'清理数据前请确认已同步，建议另存本地备份。':nativeLedger?'数据保存在应用内，清除应用数据或卸载前请备份。':'数据保存在当前浏览器。网站更新会保留账单，清除网站数据前请先备份。'}</span></div>
     </section><section class="box"><h2>数据管理</h2>
-    ${menu('backup','Download','备份账本','导出全部账单和图片为 JSON 文件')}
+    ${!account?'<p class="hint">账单仅存本机。清理数据或换机前，请备份并确认文件已保存。</p>':''}
+    ${menu('backup-both','Download','一键备份两个账本','个人与商家 · 含账单、图片和资料')}
+    ${menu('backup','Download','备份当前账本',bookName()+' · 含账单和图片')}
     ${menu('auto-backup','RefreshCw','自动备份',autoModes[backupPlan().mode]+' · 保存到下载文件夹')}
-    ${menu('restore','Upload','导入备份','合并账单，保留本机已有的同编号记录')}
+    ${menu('restore','Upload','导入备份','支持双账本和旧版 JSON，跳过已有记录')}
     ${menu('csv','FileSpreadsheet','导出表格','用 Excel 或 WPS 打开全部账单，不含图片')}
     </section>
     <section class="box">${nativeLedger?menu('install','Smartphone','应用更新',E(QingjiFiles.status())):''}${menu('share-app','Share2','分享轻记账本','分享二维码或网址，朋友独立记账')}${menu('help','CircleHelp','使用帮助','记账、图片识别和数据保存')}</section>
+    ${checkWeb?`<section class="box" id="web-version">${menu('web-check','RefreshCw','检查更新',E(webStatus))}</section>`:''}
     <p class="footnote">轻记账本 · ${release} · 自动更新</p></div>`;
 }
 function download(body,name,type){
@@ -131,6 +177,8 @@ function download(body,name,type){
 async function manageAction(a,v){
   if(a.startsWith('cloud-'))return cloudAction(a);
   switch(a){
+    case 'backup-both':await backupBoth();break;
+    case 'web-check':if(checkWeb)await checkWeb(true);break;
     case 'auto-backup':backupSettings();break;
     case 'auto-set':{
       if(!['off','each','daily'].includes(v))break;
@@ -218,11 +266,16 @@ async function manageAction(a,v){
 }
 $('#restore').onchange=async e=>{
   const f=e.target.files[0];e.target.value='';if(!f)return;
-  let entries;
-  try{entries=Books.unpack(await f.text())}catch(err){toast(err.message==='wrong-book'?'该备份属于另一个账本，请先切换到'+(biz?'个人':'商家')+'账本':'无法读取备份，请选择轻记账本导出的 JSON 文件',4000);return}
-  if(!confirm('备份中有 '+entries.length+' 笔账单，导入时会跳过同编号账单。确认导入吗？'))return;
+  if(pending||!ready)return;
   pending=true;
   try{
+    let entries;
+    try{
+      const text=await f.text(),data=JSON.parse(text);
+      if(data.app==='qingji'&&data.v===2)return await restoreBoth(data);
+      entries=Books.unpack(text);
+    }catch(err){toast(err.message==='wrong-book'?'该备份属于另一个账本，请先切换到'+(biz?'个人':'商家')+'账本':'无法读取备份，请选择轻记账本导出的 JSON 文件',4000);return}
+    if(!confirm('备份中有 '+entries.length+' 笔账单，导入时会跳过同编号账单。确认导入吗？'))return;
     const added=await Books.merge(entries);await reload();
     if(added)month=rows[0].when.slice(0,7);
     clearFilters();go('home');toast('已导入 '+added+' 笔，跳过 '+(entries.length-added)+' 笔');
@@ -285,6 +338,7 @@ if(!nativeLedger&&!document.getElementById('local-engine')){
   function offer(version){
     if(!build||!version||version===build||!/^[0-9a-f]{16}$/.test(version))return;
     target=version;
+    updateLabel('已发现新版，结束编辑后自动更新');
     if(!timer)timer=setInterval(applyUpdate,600);
     applyUpdate();
   }
@@ -302,9 +356,17 @@ if(!nativeLedger&&!document.getElementById('local-engine')){
     controller.postMessage('qingji:build',[channel.port2]);
     setTimeout(()=>channel.port1.close(),5000);
   }
-  async function checkUpdate(){
-    if(busy||document.hidden||!navigator.onLine)return;
+  checkWeb=checkUpdate;
+  function reportCheck(message,manual){
+    updateLabel(message);
+    if(manual===true)toast(message,4000);
+  }
+  async function checkUpdate(manual=false){
+    if(document.hidden)return;
+    if(!navigator.onLine)return reportCheck('当前离线，联网后自动重试',manual);
+    if(busy){if(manual===true)toast('正在检查更新…');return}
     busy=true;
+    updateLabel('正在检查更新…');
     try{
       if(registration&&!registration.installing&&!registration.waiting&&registration.active?.state==='activated'){
         registration.update().catch(()=>{});
@@ -315,10 +377,12 @@ if(!nativeLedger&&!document.getElementById('local-engine')){
         const res=await fetch('./web-release.json?t='+Date.now(),{cache:'no-store',signal:abort.signal});
         if(res.ok&&!res.redirected){
           const info=await res.json();
-          if(/^\d+\.\d+\.\d+$/.test(info.version)&&info.version.localeCompare(release,'en',{numeric:true})>0)offer(info.build);
-        }
+          if(!/^\d+\.\d+\.\d+$/.test(info.version)||!/^[0-9a-f]{16}$/.test(info.build))throw Error('metadata');
+          if(info.version.localeCompare(release,'en',{numeric:true})>0)offer(info.build);
+          if(!target)reportCheck(info.build===build?'已是最新版 · '+release:'版本信息尚未一致，将自动重试',manual);
+        }else throw Error('version');
       }finally{clearTimeout(timeout)}
-    }catch(_){/* No network. Keep the installed version. */}
+    }catch(_){if(!target)reportCheck('未能检查更新，稍后自动重试',manual)}
     finally{busy=false}
   }
   const current=new URL(location.href);
@@ -351,6 +415,19 @@ if(!nativeLedger&&!document.getElementById('local-engine')){
     const useRepairWorker=repairing||sw.controller?.scriptURL.includes('/ledger-worker.js');
     sw.register(useRepairWorker?'./ledger-worker.js':'./sw.js',{scope:'./',updateViaCache:'none'}).then(reg=>{
       registration=reg;
+      // A worker can take control while the page scripts are still loading.
+      if(reg.active?.state==='activated'&&!reg.installing&&!reg.waiting&&sw.controller){
+        const controller=sw.controller,channel=new MessageChannel();
+        channel.port1.onmessage=({data})=>{
+          if(controller===sw.controller&&/^\d+\.\d+\.\d+$/.test(data?.version)&&
+             data.version.localeCompare(release,'en',{numeric:true})>0){
+            installedBuild=data.build;offer(data.build);
+          }
+          channel.port1.close();
+        };
+        controller.postMessage('qingji:version',[channel.port2]);
+        setTimeout(()=>channel.port1.close(),5000);
+      }
       // register() already schedules the first check.
       if(repairing&&!reg.installing&&!reg.waiting)verifyRepair();
       sw.ready.then(()=>fetch('./engine.js',{cache:'no-store'})).catch(()=>{});
@@ -358,6 +435,7 @@ if(!nativeLedger&&!document.getElementById('local-engine')){
     if(repairing)setTimeout(verifyRepair,15000);
   }else {checkUpdate();verifyRepair()}
   window.addEventListener('online',checkUpdate);
+  window.addEventListener('offline',()=>updateLabel('当前离线，联网后自动重试'));
   window.addEventListener('pageshow',e=>{if(e.persisted)checkUpdate()});
   document.addEventListener('visibilitychange',()=>{if(!document.hidden){applyUpdate();checkUpdate()}});
   setInterval(checkUpdate,300000);
